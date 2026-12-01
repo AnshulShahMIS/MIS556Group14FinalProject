@@ -93,6 +93,9 @@ h1 { letter-spacing: -0.01em; }
 /* the chat's quick suggestions look like small rounded chips */
 .st-key-followups button { border-radius: 999px; min-height: 2rem; padding: 0.15rem 0.8rem; }
 .st-key-followups button p { font-size: 0.85rem; }
+/* the kind-of-stop icon at the top left of each stop card: a bigger coloured tile */
+[class*="st-key-stopanchor"] .stMarkdownBadge { font-size: 1.45rem !important; padding: 0.3rem 0.45rem; border-radius: 10px;
+  line-height: 1; display: inline-flex; }
 /* planning screen: the chat column stays in view while the trip on the right scrolls, and its conversation fills
    the screen height (wide screens only; on phones the chat sits above the trip) */
 @media (min-width: 900px) {
@@ -1405,11 +1408,37 @@ def trip_map(stops_n: list, height: int = 280, key: str = "tripmap"):
         st.rerun()
 
 
+def stop_badge(s: dict) -> str:
+    """A coloured icon for the kind of stop (food orange, activity blue, night out violet, stay green - as on the map);
+    the card already says what it is in words."""
+    label, kind = s.get("label") or "", s["kind"]
+    cats = ((s.get("place") or {}).get("categories") or "").lower()
+    if kind == "restaurant":
+        meal = (s.get("meal") or label).lower()
+        icon = (":material/free_breakfast:" if "breakfast" in meal or "brunch" in meal
+                else ":material/icecream:" if "dessert" in meal or "ice cream" in cats
+                else ":material/local_cafe:" if "coffee" in label.lower() or "coffee" in cats
+                else ":material/dinner_dining:" if "dinner" in meal else ":material/restaurant:")
+        return f":orange-badge[{icon}]"
+    if kind == "nightlife":
+        return ":violet-badge[:material/local_bar:]"
+    if kind == "lodging":
+        return ":green-badge[:material/hotel:]"
+    icon = (":material/hiking:" if re.search(r"hik|trail|preserve|mountain|canyon", cats) else
+            ":material/museum:" if "museum" in cats else
+            ":material/pets:" if re.search(r"\bzoo|aquarium|wildlife|animal", cats) else
+            ":material/park:" if re.search(r"park|garden", cats) else
+            ":material/shopping_bag:" if re.search(r"shopping|mall|market", cats) else
+            ":material/palette:" if re.search(r"art gallery|\bart\b", cats) else ":material/local_activity:")
+    return f":blue-badge[{icon}]"
+
+
 def stop_card(n: int, s: dict, st_: dict, res_by: dict, nstops: int):
     p = s["place"]
     with card():
         c = st.columns([1.05, 5, 1.35, 0.55], vertical_alignment="center")
         start, _, end = (s.get("time") or "").partition(" - ")
+        c[0].markdown(stop_badge(s))  # what kind of stop, at a glance (same colours as the map)
         c[0].markdown(f"**{start}**")
         if end:
             c[0].caption(f"to {end}")
