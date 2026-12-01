@@ -27,6 +27,19 @@ REGIONS: dict[str, tuple[float, float, list[int]]] = {
     "Yuma": (32.69, -114.62, [70, 74, 80, 87, 95, 104, 107, 106, 102, 91, 78, 68]),
     "Lake Havasu": (34.48, -114.32, [67, 71, 78, 87, 96, 106, 110, 109, 103, 90, 75, 65]),
 }
+# typical days with measurable rain (or snow) per month, Jan..Dec, approximated from NOAA 1991-2020 normals:
+# used for "will it rain?" when the date is too far out for a forecast
+RAIN_DAYS: dict[str, list[int]] = {
+    "Phoenix metro": [4, 4, 4, 2, 1, 1, 4, 5, 3, 3, 2, 4],
+    "Tucson": [4, 4, 3, 2, 1, 2, 10, 10, 5, 3, 2, 4],
+    "Flagstaff": [6, 6, 7, 4, 3, 2, 11, 12, 6, 4, 4, 5],
+    "Sedona": [5, 5, 5, 3, 2, 1, 7, 8, 4, 3, 3, 4],
+    "Prescott": [5, 5, 5, 3, 2, 2, 10, 11, 5, 3, 3, 4],
+    "Grand Canyon South Rim": [6, 6, 6, 4, 3, 2, 9, 10, 5, 4, 4, 5],
+    "Page": [3, 3, 3, 2, 2, 1, 3, 4, 3, 3, 2, 3],
+    "Yuma": [2, 2, 2, 1, 0, 0, 1, 1, 1, 1, 1, 2],
+    "Lake Havasu": [3, 3, 2, 1, 0, 0, 2, 2, 1, 1, 1, 2],
+}
 COOL_ESCAPES = "Flagstaff, Sedona's higher trails at dawn, Prescott or the Grand Canyon's South Rim"
 
 
@@ -99,7 +112,8 @@ def conditions(lat: float, lon: float, weekday: int | None, month: int | None, d
     out = {"date": d.isoformat(), "region": region, "high_f": high, "low_f": fc["low"] if fc else None, "rain_pct": rain,
            "source": "Open-Meteo forecast" if fc else f"typical {d:%B} high for {region} (climate normal)",
            "sunrise": sunrise, "sunset": sunset, "hot": high >= 98, "extreme_heat": high >= 108,
-           "cold": high < 50, "rainy": rain >= 50, "alerts": [], "month": d.month}
+           "cold": high < 50, "rainy": rain >= 50, "alerts": [], "month": d.month, "forecast": bool(fc),
+           "rain_days": RAIN_DAYS.get(region, RAIN_DAYS["Phoenix metro"])[d.month - 1]}
     if out["extreme_heat"]:
         out["alerts"].append(f"Extreme heat ({high}°F): outdoor stops only around sunrise; carry 1 gallon of water per person on trails.")
     elif out["hot"]:

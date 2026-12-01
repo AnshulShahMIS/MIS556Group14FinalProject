@@ -268,3 +268,22 @@ def test_multi_day_trips_get_hotels_with_options():
     assert len(names) == 1 and hotels[0]["place"]["name"] not in names  # every night switched
     p.ask("We don't need a hotel")
     assert not any(s["kind"] == "lodging" for s in stops(p))
+
+
+# ---------------------------------------------------------------- "will it rain?"
+
+def test_rain_questions_answer_the_chance_of_rain():
+    p = Planner()
+    p.ask("Saturday March 13 2027 in Sedona for 2")
+    a = p.ask("Will it rain?")["answer"]
+    assert a.startswith("**") and "chance on any given day" in a and "Sedona usually gets rain on about 5 days in March" in a
+    a = Planner().ask("Will it rain in Flagstaff in August?")["answer"]
+    assert "about 12 days in August" in a and "monsoon" in a
+    assert "chance" in Planner().ask("Should I bring an umbrella to Sedona in March?")["answer"]
+
+
+def test_rain_answer_from_a_forecast():
+    from azmulti.agents.tools import rain_answer
+    c = {"date": "2027-03-13", "forecast": True, "rain_pct": 60}
+    assert rain_answer("Sedona", c).startswith("**Rain is likely** in Sedona on Saturday, March 13")
+    assert "unlikely" in rain_answer("Sedona", {**c, "rain_pct": 5})

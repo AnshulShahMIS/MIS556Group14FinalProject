@@ -23,6 +23,7 @@ Commands (detected with rules so they behave the same with or without an LLM):
 from __future__ import annotations
 
 import copy
+from datetime import datetime
 import re
 
 from .. import events as EV
@@ -226,7 +227,7 @@ def detect_command(text: str, state) -> dict | None:
             and not re.search(r"\bplan\b", t):
         return {"cmd": "events"}
     if not re.search(r"\b(where|place|spot|spots|watch|view|viewpoint|best)\b.*\b(sunset|sunrise)\b", t) and (
-            re.search(r"\b(weather|forecast|temperature|how hot|how cold|rain|sunset|sunrise|sun sets?|sun rises?|heat)\b", t)
+            re.search(r"\b(weather|forecast|temperature|how hot|how cold|rain|rainy|umbrella|monsoon|sunset|sunrise|sun sets?|sun rises?|heat)\b", t)
             or re.search(r"\b(is it|will it be|is it going to be|how) (too )?(hot|cold|warm|chilly|rainy)\b", t)) and ("?" in t or re.search(r"what|when|how|is it|will it", t)):
         return {"cmd": "weather"}
     if re.search(r"\b(share|send (it|this)|export|download|link to the plan|calendar|ics)\b", t):
@@ -1137,11 +1138,39 @@ def h_weather(state, cmd):
     ans = (f"**{city}, {c['date']}:** high around **{c['high_f']}°F**" + (f", low {c['low_f']}°F" if c.get("low_f") is not None else "")
            + (f", {c['rain_pct']}% chance of rain" if c.get("rain_pct") else "") + f" ({c['source']}).\n"
            f"Sunrise **{fmt_time(c['sunrise'])}**, sunset **{fmt_time(c['sunset'])}**.")
+    if re.search(r"\b(rain|rains|raining|rainy|storms?|stormy|monsoon|wet|umbrella|precipitation|showers?)\b", t):
+        ans = rain_answer(city, c, month_only=bool(month)) + "\n\n" + ans  # "will it rain?": answer that first
     if c["alerts"]:
         ans += "\n\n" + "\n".join(f"**Heads up:** {a}" for a in c["alerts"])
     if c["hot"]:
         ans += "\n\nHeat tips: hike at sunrise, carry 1 L of water per hour, and plan indoor stops from 11 AM to 5 PM."
     return {"answer": ans, "_did": f"{city} {c['high_f']}F"}
+
+
+def rain_answer(city: str, c: dict, month_only: bool = False) -> str:
+    """The chance of rain: from the forecast when the date is within two weeks, otherwise from the usual weather."""
+    d = datetime.fromisoformat(c["date"])
+    when = f"{d:%A, %B} {d.day}"
+    if c.get("forecast"):
+        pct = c.get("rain_pct") or 0
+        verdict = ("**Rain is likely**" if pct >= 50 else "**There's some chance of rain**" if pct >= 20
+                   else "**Rain is unlikely**")
+        tip = (" Pack a rain jacket, and stay out of washes and slot canyons if storms build." if pct >= 50
+               else " Bring a light layer just in case." if pct >= 20 else "")
+        return f"{verdict} in {city} on {when}: the forecast gives a **{pct}% chance**.{tip}"
+    n = c.get("rain_days") or 0
+    pct = round(n / 30 * 100)
+    month = f"{d:%B}"
+    verdict = ("**Probably not.**" if pct < 15 else "**Maybe - it's one of the wetter months there.**" if pct >= 25
+               else "**Possibly, but most days are dry.**")
+    monsoon = (" July-September is monsoon season: mornings are usually clear and storms build in the afternoon, "
+               "so plan hikes early and avoid washes and slot canyons when it's stormy." if d.month in (7, 8, 9) else "")
+    days_out = (d.date() - datetime.now().date()).days
+    why = ("" if month_only else f"{when} is too far out for a forecast, but " if days_out > 14
+           else f"The live forecast for {when} isn't available right now, but ")
+    usual = f"{city} usually gets rain on about {n} day{'s' if n != 1 else ''} in {month}"
+    return (f"{verdict} {why}{usual if why else usual[0].upper() + usual[1:]} (roughly a {pct}% chance on any given day)."
+            f"{monsoon}" + (" I'll use the real forecast once you're within two weeks of the trip." if days_out > 14 and not month_only else ""))
 
 
 def h_share(state, cmd):
