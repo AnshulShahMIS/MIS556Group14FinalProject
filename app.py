@@ -892,6 +892,13 @@ def confirm_dialog():
 
 @st.dialog("Preferences & privacy", width="large")
 def prefs_dialog():
+    st.markdown("**Chat**")
+    shown = st.toggle("Show agent steps in chat", value=bool(ss.get("show_agent_steps")), key="pref_agent_steps",
+                      help="Adds 'How the agents worked on this' under each reply: which of the 13 agents did what. "
+                           "The same steps are always in the 'How it was planned' tab under your plan.")
+    if shown != bool(ss.get("show_agent_steps")):
+        ss["show_agent_steps"] = shown
+        st.rerun()
     st.markdown("**Your account**")
     acc = ss.planner.account
     if acc:
@@ -1087,7 +1094,7 @@ def chat_messages(height: int | None = None):
             with st.container(key=f"{'umsg' if user else 'amsg'}{i}"), \
                     st.chat_message(m["role"], avatar=I["user"] if user else I["bot"]):
                 st.markdown(md(m["content"]))
-                if m.get("trace"):
+                if m.get("trace") and ss.get("show_agent_steps"):  # off by default; the "How it was planned" tab has them
                     with st.expander("How the agents worked on this"):
                         for t in m["trace"]:
                             st.markdown(md(f"**{t['agent']}** - {t['did']}"))
