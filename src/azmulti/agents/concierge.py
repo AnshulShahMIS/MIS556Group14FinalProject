@@ -255,18 +255,22 @@ def template_answer(state: PlannerState) -> str:
                 if base:
                     d0, d1 = base + timedelta(days=cur_day - 1), base + timedelta(days=cur_day + ndays - 2)
                     span = f" ({d0:%a %b %d}" + (f" – {d1:%a %b %d}" if ndays > 1 else "") + ")"
-                lines.append(f"#### {city} · {ndays} day{'s' if ndays > 1 else ''}{span}")
-            lines.append(f"**Day {cur_day}" + (f" · {base + timedelta(days=cur_day - 1):%A, %b %d}" if base else "") + "**")
+                lines += ["", f"#### {city} · {ndays} day{'s' if ndays > 1 else ''}{span}"]
+            # each day on its own line, highlighted (the blank lines stop it running on from the last stop's text)
+            lines += ["", f":orange-background[**Day {cur_day}" + (f" · {base + timedelta(days=cur_day - 1):%A, %b %d}" if base else "")
+                      + "**]", ""]
             wx = day_weather(cond, cur_day)
             if wx and r.get("legs"):  # multi-city: that day's weather where you'll be
                 lines.append(f"*{wx['city']}: high {wx['high_f']}°F"
                              + (f", {wx['rain_pct']}% chance of rain" if wx.get("rain_pct") else "")
                              + f", sunset {fmt_time(wx['sunset'])}"
                              + (" - forecast" if "forecast" in (wx.get("source") or "").lower() else " - typical for the month") + "*")
+                lines.append("")
             if s.get("transfer"):
                 tr = s["transfer"]
                 lines.append(f"*Travel day: about {tr['min'] // 60} h {tr['min'] % 60:02d} min ({dist(tr['km'])}) from "
                              f"{tr['from']} to {tr['to']} - leave around {fmt_time(max(420, (s.get('start_min') or 540) - tr['min']))}.*")
+                lines.append("")
         cost = (f"~${s['est_cost_pp']:.0f}/person per night" if s.get("kind") == "lodging" and s["est_cost_pp"]
                 else f"~${s['est_cost_pp']:.0f}/person" if s["est_cost_pp"] else "free")
         drive = f" · {s['drive_min']} min {verb}" if s.get("drive_min") else ""
