@@ -1356,8 +1356,22 @@ def stop_dialog(n: int, s: dict):
         act(f"save stop {n}", "Saved to favorites")
 
 
-def trip_map(stops_n: list, height: int = 280):
-    """Numbered stops with the route between them, coloured by kind."""
+def scroll_to_stop(n: int):
+    """Scroll the page to stop n's card and outline it for a moment (after clicking its number on the map)."""
+    ss["_scroll_seq"] = ss.get("_scroll_seq", 0) + 1  # a different script each time, or a repeat click wouldn't run it
+    components.html(f"<!-- {ss['_scroll_seq']} --><script>%s</script>" % in_app_page(
+        "var tries=0;(function go(){var el=document.querySelector('.st-key-stopanchor-%d');"
+        "if(!el){if(tries++<30)setTimeout(go,100);return;}"
+        # the page is still settling after the map redraws (that cancels a smooth scroll): scroll, then once more
+        "el.scrollIntoView({behavior:'instant',block:'center'});"
+        "setTimeout(function(){el.scrollIntoView({behavior:'smooth',block:'center'});},450);"
+        "var c=el.querySelector('[class*=st-key-card]')||el;"
+        "c.style.transition='box-shadow .3s';c.style.boxShadow='0 0 0 3px #E07A4B';c.style.borderRadius='16px';"
+        "setTimeout(function(){c.style.boxShadow='';},1800);})();" % n), height=0)
+
+
+def trip_map(stops_n: list, height: int = 280, key: str = "tripmap"):
+    """Numbered stops with the route between them, coloured by kind. Clicking a number scrolls to that stop."""
     rows = []
     for n, s in stops_n:
         p = s["place"]
@@ -1370,19 +1384,25 @@ def trip_map(stops_n: list, height: int = 280):
     span = max(pts.lat.max() - pts.lat.min(), (pts.lon.max() - pts.lon.min()) * 0.8, 0.01)
     zoom = 13 if span < 0.03 else 12 if span < 0.06 else 11 if span < 0.12 else 10 if span < 0.25 else 9 if span < 0.5 else 8 if span < 1.2 else 7
     paths = [{"path": [[r.lon, r.lat] for r in pts[pts.day == d].itertuples()]} for d in pts.day.unique()]
-    st.pydeck_chart(pdk.Deck(
+    gen = ss.get(f"_{key}_gen", 0)  # a new key after each click clears the selection, so the same number works again
+    event = st.pydeck_chart(pdk.Deck(
         map_style="light",
         initial_view_state=pdk.ViewState(latitude=float(pts.lat.mean()), longitude=float(pts.lon.mean()), zoom=zoom),
         layers=[
             pdk.Layer("PathLayer", paths, get_path="path", get_color=[60, 60, 60, 140], width_min_pixels=3),
-            pdk.Layer("ScatterplotLayer", pts, get_position="[lon, lat]", get_fill_color="color", get_radius=60,
+            pdk.Layer("ScatterplotLayer", pts, id="stops", get_position="[lon, lat]", get_fill_color="color", get_radius=60,
                       radius_min_pixels=13, radius_max_pixels=18, stroked=True, get_line_color=[255, 255, 255],
-                      line_width_min_pixels=2, pickable=True),
+                      line_width_min_pixels=2, pickable=True, auto_highlight=True),
             pdk.Layer("TextLayer", pts, get_position="[lon, lat]", get_text="n", get_size=13,
                       get_color=[255, 255, 255], font_weight=700, get_alignment_baseline="'center'"),
         ],
-        tooltip={"html": "<b>{n}. {name}</b><br/>{time} · {kind}", "style": {"fontSize": "13px"}}),
-        height=height)
+        tooltip={"html": "<b>{n}. {name}</b><br/>{time} · {kind}<br/><i>Click to jump to it</i>", "style": {"fontSize": "13px"}}),
+        height=height, on_select="rerun", selection_mode="single-object", key=f"{key}-{gen}")
+    picked = ((getattr(event, "selection", None) or {}).get("objects") or {}).get("stops") or []
+    if picked:
+        ss[f"_{key}_gen"] = gen + 1
+        ss["_scroll_stop"] = int(picked[0]["n"])
+        st.rerun()
 
 
 def stop_card(n: int, s: dict, st_: dict, res_by: dict, nstops: int):
@@ -1569,7 +1589,8 @@ def trip_panel(st_: dict):
         if s.get("drive_min") and n > 1 and not s.get("transfer"):
             traffic = f" · includes {s['traffic']['delay_min']} min traffic" if (s.get("traffic") or {}).get("delay_min") else ""
             st.caption(f":material/more_vert: {s['drive_min']} min {MODE.get(req.get('transport', 'car'), 'drive')} · {dist(s.get('drive_km'))}{traffic}")
-        stop_card(n, s, st_, res_by, len(stops))
+        with st.container(key=f"stopanchor-{n}"):
+            stop_card(n, s, st_, res_by, len(stops))
 
     if st.button("Add a stop", icon=I["add"], type="tertiary"):
         ss.chat.append({"role": "assistant", "content": "What would you like to add? For example *add a coffee stop after stop 1* or *add dessert after dinner*."})
@@ -1578,6 +1599,8 @@ def trip_panel(st_: dict):
     if pnd and pnd.get("slot_id") not in shown_ids:  # asked for in chat for a stop on another day: keep it visible
         reservation_panel(pnd)
 
+    if ss.get("_scroll_stop"):  # a number was clicked on the map: jump to that stop's card
+        scroll_to_stop(ss.pop("_scroll_stop"))
     trip_details(st_, req, b, stops, day_txt)
 
 
