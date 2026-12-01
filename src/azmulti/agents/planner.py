@@ -935,7 +935,9 @@ def route_command(msg: str, state: PlannerState) -> dict | None:
                                                 + "|".join(DAYS), t)) and not re.search(r"^(what|when|is|are|how|which)\b.*\?$", t)
     if cmd["cmd"] in PLAN_BOUND_CMDS and (new_trip or (not has_plan and (city or strong_trip))):
         return None  # it's really a new trip request that happens to contain a command word
-    if cmd["cmd"] in ("events", "weather", "feedback") and (new_trip or strong_trip):
+    market_q = cmd["cmd"] == "events" and "?" in t and re.search(
+        r"farmers'? markets?|swap meets?|flea markets?|pop[- ]?ups?|food trucks?", t)  # "any farmers markets this weekend?"
+    if cmd["cmd"] in ("events", "weather", "feedback") and (new_trip or strong_trip) and not market_q:
         return None
     if cmd["cmd"] == "options" and (new_trip or not has_plan):
         return {**cmd, "new_request": True}

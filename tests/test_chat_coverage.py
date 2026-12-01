@@ -391,3 +391,21 @@ def test_budgets_by_category():
     p.ask("Saturday in Tucson for 2, $25 a day for food and $0 for activities")
     assert all(s.get("place") for s in p.state()["slots"])  # a tight budget still fills every meal
     assert all((s.get("cost_pp") or 0) == 0 for s in stops(p) if s["kind"] == "attraction")
+
+
+# ---------------------------------------------------------------- markets and pop-ups on the trip's days
+
+def test_markets_open_on_the_trip_days():
+    from datetime import date
+
+    from azmulti import events as EV
+    from azmulti.catalog import get_catalog
+    phx = get_catalog().locate("Phoenix")
+    sat = EV.markets_on(date(2026, 12, 12), *phx)
+    assert sat and sat[0]["farmers"] and sat[0]["weekly"] and all(m["hours"] for m in sat)
+    p = Planner()
+    p.ask("Saturday December 12 2026 in Phoenix for 2, museums and tacos")
+    assert p.state()["markets"] and p.state()["popups"] is None  # (no web search key in tests)
+    assert "Markets near Phoenix" in p.ask("Are there any farmers markets that day?")["answer"]
+    assert "Markets near Tucson" in Planner().ask("Any farmers markets in Tucson this weekend?")["answer"]
+    assert "web search" in p.ask("Any pop-up restaurants or food trucks?")["answer"]

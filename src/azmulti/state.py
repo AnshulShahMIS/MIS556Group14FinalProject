@@ -107,6 +107,8 @@ class PlannerState(TypedDict, total=False):
     needs_skeleton: bool
     conditions: dict           # weather / sunrise / sunset from the Weather agent
     events: list[dict]
+    markets: list[dict]        # markets open on each day of the trip (from the place data)
+    popups: Optional[list]     # pop-ups / food events from a web search (None: web search not set up)
     rental: Optional[dict]     # the Car Rental agent's decision (car size, pickup, days, cost, link), if a car is rented
     options: Optional[dict]    # budget / balanced / premium variants
     profile: dict              # AI memory (only persisted when the traveler opts in)

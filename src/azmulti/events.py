@@ -74,3 +74,55 @@ def events_for(month: int, city: str | None = None, interests: list[str] | None 
                         "relevant": bool(interests and set(tags) & {i.split("_")[0] for i in interests})})
     out.sort(key=lambda e: not e["relevant"])
     return out
+
+
+# ------------------------------------------------------------------ markets and pop-ups on the trip's days
+MARKET_NAMES = r"farmers|swap|flea|night market|artisan|craft|public market|open air|bazaar|mercado|makers"
+
+
+def markets_on(day_date, lat: float, lon: float, radius_km: float = 25.0, k: int = 5) -> list[dict]:
+    """Farmers markets, flea / swap meets and other markets (from the place data) that are open on that date near the
+    city - with that day's hours. Farmers markets first, then by rating and distance."""
+    import re
+
+    from . import hours as H
+    from .catalog import get_catalog, haversine_km
+    cat = get_catalog()
+    df = cat.df
+    prim = df["primary_category"].fillna("")
+    is_market = prim.isin(["Farmers' market", "Flea market"]) | (
+        prim.eq("Market") & df["name"].fillna("").str.contains(MARKET_NAMES, case=False, regex=True))
+    t = df[is_market & ~df["likely_closed"].fillna(False)]
+    wd = day_date.weekday()
+    out = []
+    for i, r in t.iterrows():
+        d_km = haversine_km(lat, lon, r["lat"], r["lon"])
+        if d_km > radius_km:
+            continue
+        sched = cat.schedule(i)
+        if not sched or not sched.get(H.DAYS[wd]):  # closed that day, or no hours listed (can't promise it's on)
+            continue
+        out.append({"name": r["name"], "city": r["city"], "kind": "market",
+                    "category": r["primary_category"], "hours": H.hours_on(r.get("hours"), wd),
+                    "rating": float(r.get("rating") or 0), "reviews": int(r.get("n_reviews") or 0),
+                    "distance_km": round(float(d_km), 1), "url": r.get("url") if isinstance(r.get("url"), str) else None,
+                    "date": day_date.isoformat(), "farmers": bool(re.search(r"farmers", f"{r['name']} {r['primary_category']}", re.I)),
+                    "weekly": sum(1 for v in sched.values() if v) <= 3})  # open 1-3 days a week: a real market day, not a store or farm stand
+    out.sort(key=lambda m: (not m["weekly"], not m["farmers"], -(m["rating"] * min(1.0, m["reviews"] / 40)), m["distance_km"]))
+    return out[:k]
+
+
+def popups(city: str, start_date: str, days: int = 1) -> list[dict] | None:
+    """Pop-up restaurants, food truck nights and food festivals on the trip dates, from a web search (Tavily, with
+    sources). None when web search isn't set up. Results are only as good as what's been posted online."""
+    from datetime import date, timedelta
+
+    from . import live
+    d0 = date.fromisoformat(str(start_date)[:10])
+    d1 = d0 + timedelta(days=max(1, days) - 1)
+    when = f"{d0:%B} {d0.day}" + (f"-{d1.day}" if d1 != d0 and d1.month == d0.month else f" - {d1:%B} {d1.day}" if d1 != d0 else "")
+    res = live.web_search(f"pop-up restaurant OR food truck event OR food festival in {city}, Arizona {when} {d0.year}", 5)
+    if res is None:
+        return None
+    return [{"name": r["title"], "url": r["url"], "note": r["content"][:220], "source": "web search", "checked": res["checked"]}
+            for r in res.get("results") or [] if r.get("url")]

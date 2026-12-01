@@ -92,5 +92,22 @@ def weather_node(state: PlannerState) -> dict:
     if req.get("discounts"):
         notes.append(f"Discounts: ask museums, parks and attractions about {', '.join(req['discounts'])} rates. I can't verify offers, so check before you buy.")
     trace.append({"agent": "Weather & Events", "via": "rules", "did": f"built {len(slots)} stops; {len(cond['alerts'])} alert(s); {len(evs)} event(s) that month"})
-    out.update(slots=slots, notes=notes, events=evs, needs_skeleton=False, trace=state.get("trace", []) + trace)
+    # markets open on each day of the trip, near that day's city (farmers markets, swap meets...)
+    from datetime import date as _date, timedelta as _td
+    markets, popups = [], None
+    d0 = _date.fromisoformat(cond["date"]) if cond.get("date") else None
+    if d0:
+        where = {d: (by_day or {}).get(d, {}).get("city") or req.get("city") for d in range(1, req.get("days", 1) + 1)}
+        for day, city in where.items():
+            clat, clon = cat.locate(city) or (lat, lon)
+            markets += [dict(m, day=day) for m in EV.markets_on(d0 + _td(days=day - 1), clat, clon, k=3)]
+        popups = EV.popups(req.get("city") or "Phoenix", cond["date"], req.get("days", 1))
+        if markets:
+            notes.append("Markets on your days: " + "; ".join(
+                f"**{m['name']}** (day {m['day']}, {m['hours']})" for m in markets[:3]) + ". See the Events tab for more.")
+        trace.append({"agent": "Weather & Events", "via": "rules" if popups is None else "api",
+                      "did": f"{len(markets)} market(s) open on your days" + (f", {len(popups)} pop-up / food event result(s)"
+                                                                            if popups is not None else "")})
+    out.update(slots=slots, notes=notes, events=evs, markets=markets, popups=popups, needs_skeleton=False,
+               trace=state.get("trace", []) + trace)
     return out

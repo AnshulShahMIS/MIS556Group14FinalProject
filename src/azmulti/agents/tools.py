@@ -223,7 +223,8 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "feedback", "sign": -1}
     if re.search(r"\b(i|we) (really )?(love|loved|like|liked|enjoy|enjoyed|adore)\b", t) and has_plan:
         return {"cmd": "feedback", "sign": 1}
-    if re.search(r"\b(events?|festivals?|concerts?|what'?s (happening|on|going on)|things happening|games?|spring training|season)\b", t) \
+    if re.search(r"\b(events?|festivals?|concerts?|what'?s (happening|on|going on)|things happening|games?|spring training|season|"
+                 r"farmers'? markets?|swap meets?|flea markets?|pop[- ]?ups?|food trucks?)\b", t) \
             and not re.search(r"\bplan\b", t):
         return {"cmd": "events"}
     if not re.search(r"\b(where|place|spot|spots|watch|view|viewpoint|best)\b.*\b(sunset|sunrise)\b", t) and (
@@ -962,8 +963,51 @@ def h_memory(state, cmd):
     return {"answer": "\n".join(f"- {p}" for p in parts) + "\n\nSay *forget me* to delete all of it.", "_did": "show profile"}
 
 
+MARKET_RX = re.compile(r"\b(farmers'? markets?|markets?|swap meets?|flea markets?|pop[- ]?ups?|food trucks?|food festivals?|night market)\b")
+
+
+def h_markets(state, t: str) -> dict:
+    """Markets open on the trip's days (or the coming weekend), and pop-ups / food events when web search is on."""
+    from datetime import date as _date, timedelta as _td
+    from .planner import mentioned_az_city
+    cat = get_catalog()
+    req, cond = state.get("request") or {}, state.get("conditions") or {}
+    city = mentioned_az_city(state["user_message"]) or req.get("city") or "Phoenix"
+    if cond.get("date") and not mentioned_az_city(state["user_message"]):
+        d0, ndays = _date.fromisoformat(cond["date"]), max(1, req.get("days", 1))
+    else:  # no trip yet: the coming Saturday and Sunday
+        today = _date.today()
+        d0, ndays = today + _td(days=(5 - today.weekday()) % 7), 2
+    lat, lon = cat.locate(city) or cat.locate("Phoenix")
+    lines = []
+    if not re.search(r"pop[- ]?ups?|food trucks?|food festivals?", t) or "market" in t:
+        found = []
+        for k in range(min(ndays, 7)):
+            d = d0 + _td(days=k)
+            ms = EV.markets_on(d, lat, lon, k=12)
+            if re.search(r"flea|swap", t):  # flea markets / swap meets asked for: those first
+                ms = sorted(ms, key=lambda m: not re.search(r"flea|swap", f"{m['name']} {m['category']}", re.I))
+            ms = ms[:4]
+            if ms:
+                found.append(f"**{d:%A, %b} {d.day}:** " + "; ".join(
+                    f"[{m['name']}]({m['url']}) ({m['hours']}, {m['city']})" if m.get("url") else f"{m['name']} ({m['hours']}, {m['city']})"
+                    for m in ms))
+        lines += ([f"**Markets near {city}** (from the place data - hours can change, check before you go):"] + [f"- {x}" for x in found]
+                  if found else [f"No farmers markets or swap meets are open near {city} on those days - most run on weekend mornings."])
+    pops = EV.popups(city, d0.isoformat(), ndays) if re.search(r"pop[- ]?ups?|food trucks?|food festivals?|food events?", t) else "skip"
+    if pops is None:
+        lines.append("\nPop-ups and food events change week to week and aren't in my data; with web search (a free Tavily key) "
+                     "turned on I can look them up for your dates.")
+    elif pops != "skip":
+        lines += ["\n**Pop-ups & food events found online** (check each source):"] + [f"- [{e['name']}]({e['url']}) - {snip(e['note'], 140)}" for e in pops[:5]] \
+            if pops else ["\nNothing posted online for those dates."]
+    return {"answer": "\n".join(lines).strip(), "_did": "markets / pop-ups"}
+
+
 def h_events(state, cmd):
     t = state["user_message"].lower()
+    if MARKET_RX.search(t):
+        return h_markets(state, t)
     from .planner import MONTHS, mentioned_az_city
     month = next((i + 1 for i, m in enumerate(MONTHS) if m in t), None)
     req = state.get("request") or {}

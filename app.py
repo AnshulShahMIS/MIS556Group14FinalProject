@@ -1796,6 +1796,47 @@ def checklist_item(it: dict, today):
             c[2].link_button(it.get("link_label") or "Open", it["link"], use_container_width=True)
 
 
+def events_tab(st_: dict):
+    """Games, concerts and shows; markets open on each day; pop-ups and food events (when web search is on)."""
+    from azmulti import live as LV
+    status = LV.status()
+    st.markdown("**:material/stadium: Games, concerts & shows**")
+    evs = st_.get("events") or []
+    live_on = any(e.get("source") == "Ticketmaster" for e in evs)
+    if not evs:
+        st.caption("No events found for your dates.")
+    for e in evs[:8]:
+        st.markdown(md(f"- **{e['name']}** - {e['note']}" + (f" ([tickets]({safe_url(e.get('url'))}))" if safe_url(e.get("url")) else "")))
+    if not live_on:
+        st.caption("These are events that usually happen this time of year." + (
+            "" if status.get("Ticketmaster") else " Real games, concerts and shows on your exact dates (with ticket links) "
+            "appear here once a free Ticketmaster key is added to the app."))
+    st.markdown("**:material/storefront: Markets on your days**")
+    markets = st_.get("markets") or []
+    if not markets:
+        st.caption("No farmers markets or swap meets are open on your days near your stops (markets are mostly on weekends).")
+    req, cond = st_.get("request") or {}, st_.get("conditions") or {}
+    base = datetime.fromisoformat(cond["date"]) if cond.get("date") else None
+    for day in sorted({m["day"] for m in markets}):
+        when = f"Day {day}" + (f" · {(base + timedelta(days=day - 1)):%A, %b} {(base + timedelta(days=day - 1)).day}" if base else "")
+        st.caption(when)
+        for m in [m for m in markets if m["day"] == day]:
+            name = f"[{md(m['name'])}]({safe_url(m['url'])})" if safe_url(m.get("url")) else md(m["name"])
+            tag = " :green-badge[Farmers market]" if m.get("farmers") and m.get("weekly") else ""
+            st.markdown(md(f"- **{name}** - {m['hours']} · {m['city']} · {I['star']} {m['rating']:.1f}{tag}"))
+    st.markdown("**:material/restaurant: Pop-ups & food events**")
+    pops = st_.get("popups")
+    if pops is None:
+        st.caption("Searching the web for pop-up restaurants, food truck nights and food festivals on your dates needs web "
+                   "search (a free Tavily key) added to the app.")
+    elif not pops:
+        st.caption("Nothing posted online for your dates.")
+    else:
+        for e in pops[:5]:
+            st.markdown(md(f"- [{e['name']}]({safe_url(e['url'])}) - {snip(e.get('note') or '', 160)}"))
+        st.caption("From a web search - check each source for dates and details.")
+
+
 def trip_details(st_: dict, req: dict, b: dict, stops: list, day_txt: str):
     """Budget, bookings, events and how the agents planned it, then calendar / save / route buttons."""
     t_check, t_budget, t_book, t_events, t_how = st.tabs(["Checklist", "Budget", "Bookings", "Events", "How it was planned"])
@@ -1858,11 +1899,7 @@ def trip_details(st_: dict, req: dict, b: dict, stops: list, day_txt: str):
             if i["type"] == "booking_conflict":
                 st.error(md(i["msg"]), icon=I["warn"])
     with t_events:
-        evs = st_.get("events") or []
-        if not evs:
-            st.caption("No events found for your dates. Ask *what events are on that day?* in chat to check again.")
-        for e in evs[:8]:
-            st.markdown(md(f"- **{e['name']}** - {e['note']}" + (f" ([tickets]({safe_url(e.get('url'))}))" if safe_url(e.get("url")) else "")))
+        events_tab(st_)
     with t_how:
         st.caption("What each AI agent did for the latest change.")
         st.dataframe(pd.DataFrame(st_.get("trace") or []).rename(columns={"agent": "Agent", "via": "How", "did": "What it did"}),
