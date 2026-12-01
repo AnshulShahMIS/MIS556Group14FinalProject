@@ -137,6 +137,25 @@ def itinerary_pdf(st: dict, name: str = "", checklist: list[dict] | None = None)
         pdf.set_font("Helvetica", "", 8.5)
         pdf.set_text_color(*MUTED)
         pdf.cell(W - T, 4.5, _t(f"{s.get('label', '')}  -  {p.get('city', '')}{rating}{status}"), new_x="LMARGIN", new_y="NEXT")
+        from .agents.concierge import web_links
+        web = web_links(p, s["kind"])
+        site = safe_url(web.get("Website") or web.get("Find website"))
+        links = [(lbl, u) for lbl, u in (("Website", site), ("Menu", safe_url(web.get("Menu"))), ("Map", url)) if u]
+        if links:
+            pdf.set_x(pdf.l_margin + T)
+            pdf.set_font("Helvetica", "U", 8.5)
+            pdf.set_text_color(*CLAY)
+            for k, (lbl, u) in enumerate(links):
+                pdf.cell(pdf.get_string_width(lbl) + 1, 4.5, lbl, link=u)
+                if k < len(links) - 1:
+                    pdf.set_font("Helvetica", "", 8.5)
+                    pdf.set_text_color(*MUTED)
+                    pdf.cell(5, 4.5, " - ")
+                    pdf.set_font("Helvetica", "U", 8.5)
+                    pdf.set_text_color(*CLAY)
+            pdf.ln(4.5)
+            pdf.set_font("Helvetica", "", 8.5)
+            pdf.set_text_color(*MUTED)
         why = str(s.get("reason") or "")
         if why:
             why = why if len(why) <= 260 else why[:257].rsplit(" ", 1)[0] + "..."

@@ -210,7 +210,7 @@ def itinerary_payload(state: PlannerState) -> dict:
                     "review_quote": (p.get("review_evidence") or {}).get("text"),  # retrieved for this request (Method 3)
                     "review_quotes": _quotes(p)[:2],
                     "menu_highlights": p.get("menu_highlights") if s["kind"] != "attraction" else None,
-                    "atmosphere": p.get("atmosphere"), "url": p.get("url"),
+                    "atmosphere": p.get("atmosphere"), "url": p.get("url"), "web": web_links(p, s["kind"]),
                     "live": {k: v for k, v in (p.get("live") or {}).items() if k in ("status", "website", "parking", "checked", "summary", "rating", "reviews")} or None,
                     "traffic": s.get("traffic"),
                     "sources": ["Google Maps listing (2021 snapshot)"] + (["TripAdvisor (gathered Nov 2026)"] if p.get("review_source") == "TripAdvisor" or p.get("ev_love") else [])})
@@ -275,6 +275,12 @@ def template_answer(state: PlannerState) -> str:
                 else f"~${s['est_cost_pp']:.0f}/person" if s["est_cost_pp"] else "free")
         drive = f" · {s['drive_min']} min {verb}" if s.get("drive_min") else ""
         lines.append(f"{s['n']}. **{s['time']} - [{s['name']}]({s['url']})** ({s['city']}) · {s['rating']}★ ({s['reviews']:,} reviews) · {cost}{drive}")
+        web = s.get("web") or {}
+        site = web.get("Website") or web.get("Find website")
+        links = ([f"[Website]({site})"] if safe_url(site) else []) + ([f"[Menu]({web['Menu']})"] if safe_url(web.get("Menu")) else []) \
+            + ([f"[Map]({s['url']})"] if safe_url(s.get("url")) else [])
+        if links:
+            lines.append("   - " + " · ".join(links))
         lines.append(f"   - *Why:* {s['why_picked']}")
         lv = s.get("live") or {}
         if lv.get("checked"):

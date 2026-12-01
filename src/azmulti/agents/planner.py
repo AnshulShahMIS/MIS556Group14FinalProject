@@ -41,6 +41,8 @@ CUISINE_ALIASES = {"sushi": "japanese", "ramen": "japanese", "tacos": "mexican",
                    "pizza": "italian", "pasta": "italian", "bbq": "bbq", "barbecue": "bbq", "steak": "steakhouse",
                    "burgers": "american", "burger": "american", "pho": "vietnamese", "curry": "indian",
                    "brunch": "breakfast", "vegan": "vegan", "greek": "mediterranean", "ice cream": "dessert"}
+BREAKFAST_STYLES = {"cafe": "coffee", "coffee": "coffee", "bakery": "dessert", "pastr": "dessert", "diner": "american",
+                    "pancake": "breakfast", "brunch": "breakfast", "healthy": "vegan", "bagel": "breakfast"}
 CITY_ALIASES = {"grand canyon": "Grand Canyon Village", "phx": "Phoenix", "old town scottsdale": "Scottsdale",
                 "downtown phoenix": "Phoenix", "asu": "Tempe", "u of a": "Tucson", "uofa": "Tucson"}
 
@@ -226,6 +228,13 @@ def parse_request_rules(text: str) -> TripRequest:
     cuis += [v for k, v in CUISINE_ALIASES.items() if re.search(rf"\b{re.escape(k)}\b", t)]
     r.cuisines = [c for c in dict.fromkeys(cuis) if c not in ("breakfast",)] or []
     r.meals = [m for m in ("breakfast", "lunch", "dinner") if m in t or (m == "breakfast" and "brunch" in t)]
+    for m in re.finditer(r"\b([a-z][a-z -]{2,30}?)\s+(?:food\s+|place\s+|spot\s+)?for (breakfast|brunch|lunch|dinner)\b", t):
+        words = m.group(1).split()[-2:]
+        phrase = " ".join(words)
+        cu = next((c for c in CUISINES if c in phrase), None) or next((v for k, v in CUISINE_ALIASES.items() if k in phrase), None) \
+            or next((v for k, v in BREAKFAST_STYLES.items() if k in phrase), None)
+        if cu:
+            r.meal_cuisines["breakfast" if m.group(2) == "brunch" else m.group(2)] = cu
     r.nightlife = bool(re.search(r"go(ing)? out|nightlife|bars?\b|club|drinks|cocktails|pub crawl|dancing", t))
     r.dietary = [d for d in ("vegetarian", "vegan", "gluten") if d in t]
     r.wheelchair = bool(re.search(r"wheelchair|accessible|mobility|walker", t))
@@ -328,7 +337,15 @@ def parse_request_rules(text: str) -> TripRequest:
     words = [w for ws in INTEREST_WORDS.values() for w in ws if re.search(rf"\b{re.escape(w)}", t)]
     adjectives = re.findall(r"\b(fun|easy|relaxing|romantic|scenic|adventurous|active|quiet|unique|instagrammable|educational)\b", t)
     r.activity_text = " ".join(dict.fromkeys(adjectives + words)) or _what_they_want(text)
-    legs = parse_legs(text, r)
+    same_day = re.search(r"\b(all |both )?(in|on) (one|1|the same|a single) days?\b|\bsame day\b|\bseveral cities (a|per|each) day|"
+                         r"\bmultiple cities (a|per|each|in one) day|\bcities (a|per|each) day\b", t)
+    named_cities = [c for _, c in cities_in_order(text)]
+    if same_day and len(named_cities) >= 2:
+        r.same_day_cities = list(dict.fromkeys(named_cities))[:5]
+        r.city = r.same_day_cities[0]
+        legs = []
+    else:
+        legs = parse_legs(text, r)
     if legs:
         r.legs, r.city, r.days = legs, legs[0]["city"], sum(lg["days"] for lg in legs)
         r.need_hotel = True  # moving between cities means nights away
@@ -785,6 +802,10 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
             if rainy and not r.indoor_only:
                 notes.append(f"Day {day} ({dc.get('city', '')}): rain in the forecast, so that day's activities are indoors.")
         a_i = (day - 1) * 2
+        mc = r.meal_cuisines or {}  # food asked for a specific meal ("mexican for lunch")
+        general = [c for c in r.cuisines if c not in {v for k, v in mc.items() if k != "dinner"}]
+        bf_kw = {"cuisine": mc["breakfast"]} if mc.get("breakfast") else {}
+        bf_q = f"breakfast brunch cafe {mc.get('breakfast', '')} {vibe}"
         def interest(i):  # noqa: E306
             return interests[i % len(interests)]
         want = lambda m: m in r.meals  # noqa: E731
@@ -795,7 +816,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         # so the hike isn't pushed into the late-morning heat.
         early = (hot or (r.sunrise and day == 1)) and first in ("outdoors", "gardens") and S <= 600 and r.want_activities and S < 960
         if bfast and not early:
-            add(day, "restaurant", "Breakfast", t, 60, f"breakfast brunch cafe {vibe}", meal="breakfast")
+            add(day, "restaurant", "Breakfast", t, 60, bf_q, meal="breakfast", **bf_kw)
             t += 75
         a1_start = max(330, (sunrise + 15) // 15 * 15) if early else max(t, S)
         evening_plan = S >= 960
@@ -806,10 +827,11 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
                 f"{r.activity_text} {first.replace('_', ' ')}{occasion} {vibe}", early_ok=early, theme=first,
                 avoid_strenuous=r.has_kids, primary=bool(r.interests) and day == 1)
         if bfast and early and a1_start + a1_dur + 20 + 60 <= 735:
-            add(day, "restaurant", "Breakfast", (a1_start + a1_dur + 20 + 14) // 15 * 15, 60, f"breakfast brunch cafe {vibe}",
-                meal="breakfast", early_ok=True)
+            add(day, "restaurant", "Breakfast", (a1_start + a1_dur + 20 + 14) // 15 * 15, 60, bf_q,
+                meal="breakfast", early_ok=True, **bf_kw)
         if S <= 750 <= E - 60 and (want("lunch") or (E - S >= 360 and not r.needs_specified)):
-            add(day, "restaurant", "Lunch", 750, 75, f"lunch {vibe} {' '.join(r.cuisines[1:2])}", meal="lunch")
+            add(day, "restaurant", "Lunch", 750, 75, f"lunch {vibe} {mc.get('lunch') or ' '.join(general[1:2])}", meal="lunch",
+                **({"cuisine": mc["lunch"]} if mc.get("lunch") else {}))
         second = interest(a_i + 1)
         if hot and second in ("outdoors", "gardens"):
             second = next((i for i in interests if i in INDOOR_THEMES), "family_fun" if r.has_kids else "history_culture")
@@ -829,7 +851,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
                 f"{r.activity_text} scenic sunset viewpoint {first}{occasion}", theme=first, avoid_strenuous=True)
             dinner_at = max(1110, (sun_start + 90 + 14) // 15 * 15)
         if E >= 1170 and (want("dinner") or not r.needs_specified):
-            dinner_cuisine = r.cuisines[0] if r.cuisines else None
+            dinner_cuisine = mc.get("dinner") or (general[0] if general else None)
             add(day, "restaurant", "Dinner", dinner_at, 90,
                 f"dinner {dinner_cuisine or ''} {'romantic upscale' if r.occasion else ''} {r.atmosphere or ''} {vibe}",
                 meal="dinner", cuisine=dinner_cuisine)
@@ -852,6 +874,16 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         where = day_cities(r)
         for s in slots:
             s["city"] = where[s["day"]]
+    elif r.same_day_cities:  # several cities in a day: each day moves through them in order (morning in the first...)
+        cities = r.same_day_cities
+        for day in range(1, r.days + 1):
+            todays = [s for s in slots if s["day"] == day and s["kind"] != "lodging"]
+            for k, s in enumerate(todays):
+                s["city"] = cities[min(len(cities) - 1, k * len(cities) // max(1, len(todays)))]
+            for s in slots:
+                if s["day"] == day and s["kind"] == "lodging":
+                    s["city"] = cities[-1]
+        notes.append(f"Each day visits {', '.join(cities[:-1])} and {cities[-1]}, in that order.")
     return slots, notes
 
 

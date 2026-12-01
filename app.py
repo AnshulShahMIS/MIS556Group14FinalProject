@@ -94,7 +94,7 @@ h1 { letter-spacing: -0.01em; }
 .st-key-followups button { border-radius: 999px; min-height: 2rem; padding: 0.15rem 0.8rem; }
 .st-key-followups button p { font-size: 0.85rem; }
 /* the kind-of-stop icon at the top left of each stop card: a bigger coloured tile */
-[class*="st-key-stopanchor"] .stMarkdownBadge { font-size: 1.45rem !important; padding: 0.3rem 0.45rem; border-radius: 10px;
+[class*="st-key-stopanchor"] .stMarkdownBadge, [class*="st-key-ex-"] .stMarkdownBadge:only-child { font-size: 1.45rem !important; padding: 0.3rem 0.45rem; border-radius: 10px;
   line-height: 1; display: inline-flex; }
 /* planning screen: the chat column stays in view while the trip on the right scrolls, and its conversation fills
    the screen height (wide screens only; on phones the chat sits above the trip) */
@@ -365,6 +365,9 @@ CITIES = ["Phoenix", "Scottsdale", "Tempe", "Mesa", "Tucson", "Sedona", "Flagsta
 INTERESTS = {"Hiking & outdoors": "hiking and outdoors", "Museums & history": "museums and history", "Art": "art galleries",
              "Animals & zoos": "zoo and animals", "Fun & games": "fun activities", "Shopping": "shopping", "Sports": "sports",
              "Tours & adventure": "tours and adventure", "Breweries & wineries": "breweries and wineries", "Scenic views": "scenic views"}
+BREAKFASTS = ["No preference", "Cafe & coffee", "Diner", "Bakery & pastries", "Pancakes & brunch", "Mexican", "Healthy"]
+BREAKFASTS_SAID = {"Cafe & coffee": "a cafe", "Diner": "a diner", "Bakery & pastries": "a bakery", "Pancakes & brunch": "pancakes",
+                   "Mexican": "mexican food", "Healthy": "something healthy"}
 FOODS = ["No preference", "Mexican", "Italian", "American", "BBQ", "Steakhouse", "Sushi", "Thai", "Indian", "Chinese",
          "Mediterranean", "Seafood", "Vegan", "Pizza"]
 EXTRAS = {"Hotel stay": "and a hotel to stay overnight", "Night out (21+)": "then go out for drinks, we're all 21+", "Wheelchair accessible": "wheelchair accessible",
@@ -562,7 +565,7 @@ def goto(where: str | None):
     """Switch pages outside any form/column context."""
     if where and ss.planner.account and not VIEWING:
         st.switch_page({"itinerary": plan_page, "chat": plan_page, "plan": plan_page, "map": map_page,
-                        "trips": trips_page, "group": group_page}[where])
+                        "trips": trips_page, "group": group_page, "explore": explore_page}[where])
 
 
 @st.fragment(run_every=10)
@@ -580,17 +583,26 @@ def auto_sync():
         st.rerun(scope="app")
 
 
-def compose_request(city, day: tuple, length, adults, kids, budget, interests, food, extras, transport) -> str:
+def compose_request(city, day: tuple, length, adults, kids, budget, interests, food, extras, transport,
+                    breakfast: str = "No preference", lunch: str = "No preference", same_day: bool = False) -> str:
     """Turn the quick-plan form into a sentence the Planner agent understands."""
     when = {"Full day": "", "Morning": "half day morning", "Afternoon": "afternoon", "Evening": "evening"}[length]
     start, end = day
-    where = " then ".join(city) if isinstance(city, (list, tuple)) else city  # several cities: a road trip
+    cities = list(city) if isinstance(city, (list, tuple)) else [city]
+    if same_day and len(cities) > 1:  # several nearby cities within each day
+        where = ", ".join(cities[:-1]) + " and " + cities[-1] + ", several cities each day,"
+    else:
+        where = " then ".join(cities)  # several cities: a road trip, one city a day
     parts = [f"{when} trip in {where} {dates_text(start, end)}".strip()]
     parts.append(f"for {adults + kids} people" + (f" with {kids} kids" if kids else ""))
     if budget:
         parts.append(f"${budget} per person")
     if interests:
         parts.append("we like " + ", ".join(INTERESTS[i] for i in interests))
+    if breakfast and breakfast != "No preference":
+        parts.append(f"{BREAKFASTS_SAID.get(breakfast, breakfast.lower())} for breakfast")
+    if lunch and lunch != "No preference":
+        parts.append(f"{lunch.lower()} food for lunch")
     if food and food != "No preference":
         parts.append(f"{food.lower()} food for dinner")
     parts += [EXTRAS[e] for e in extras if not (kids and e.startswith("Night out"))]
@@ -1224,33 +1236,40 @@ def start_view():
         st.title("Where in Arizona?", anchor=False)
         st.markdown("Tell me the plan, or tap an idea and I'll ask a few quick questions.")
         with st.form("start_form", border=True):
-            c = st.columns([2.3, 1.9, 0.8, 0.8, 1.1], vertical_alignment="bottom")
+            c = st.columns([2.6, 2], vertical_alignment="bottom")
             city = c[0].multiselect("Where", CITIES, key="qp_city", max_selections=6, placeholder="Pick a city (or several)",
-                                    help="Pick several cities for a road trip - the days are shared between them in the order you pick")
+                                    help="Pick several cities for a road trip - one city a day in the order you pick, or "
+                                         "several nearby cities in the same day with the switch below")
             with c[1]:
                 rng = date_range_picker("qp_dates", "When", summary=False)
-            adults = c[2].number_input("Adults", 1, 20, 2)
-            kids = c[3].number_input("Kids", 0, 10, 0)
-            budget = c[4].number_input("Budget each ($)", 0, 1000, 100, step=10, help="0 means no budget")
+            same_day = st.toggle("Visit several cities in the same day", key="qp_sameday",
+                                 help="For nearby cities like Phoenix, Mesa, Chandler and Scottsdale: each day moves through "
+                                      "them in order (morning in the first, dinner in the last) instead of one city a day")
+            c2 = st.columns(3, vertical_alignment="bottom")
+            adults = c2[0].number_input("Adults", 1, 20, 2, step=1)
+            kids = c2[1].number_input("Kids", 0, 10, 0, step=1)
+            budget = c2[2].number_input("Budget each ($)", 0, 1000, 100, step=10, help="0 means no budget")
             with st.expander("More options: interests, food, getting around"):
                 length = st.segmented_control("Each day", ["Full day", "Morning", "Afternoon", "Evening"], default="Full day")
                 interests = st.pills("Interests", list(INTERESTS), selection_mode="multi")
-                o = st.columns(2)
-                food = o[0].selectbox("Dinner", FOODS)
-                with o[1]:
-                    transport = st.segmented_control("Getting around", ["Car", "Rental car", "Rideshare", "Walking", "Transit"],
-                                                     default="Car")
+                o = st.columns(3)
+                breakfast = o[0].selectbox("Breakfast", BREAKFASTS)
+                lunch = o[1].selectbox("Lunch", FOODS)
+                food = o[2].selectbox("Dinner", FOODS)
+                transport = st.segmented_control("Getting around", ["Car", "Rental car", "Rideshare", "Walking", "Transit"],
+                                                 default="Car")
                 extras = st.pills("Extras", list(EXTRAS), selection_mode="multi")
             if st.form_submit_button("Plan my trip", icon=":material/search:", type="primary", use_container_width=True):
                 if not city:
                     st.error("Pick at least one city.", icon=I["warn"])
                 elif not rng:
                     st.error(f"Pick a start and end date (up to {MAX_DAYS} days).", icon=I["warn"])
-                elif len(city) > (rng[1] - rng[0]).days + 1:
+                elif len(city) > (rng[1] - rng[0]).days + 1 and not same_day:
                     st.error(f"You picked {len(city)} cities - choose at least {len(city)} days so each city gets a day.", icon=I["warn"])
                 else:
                     ss["_plan_next"] = compose_request(city, rng, length or "Full day", int(adults), int(kids), int(budget),
-                                                       interests or [], food, extras or [], transport or "Car")
+                                                       interests or [], food, extras or [], transport or "Car",
+                                                       breakfast=breakfast, lunch=lunch, same_day=same_day)
                     st.rerun()
         pick = st.pills("Ideas", [t for t, _ in EXAMPLES] + list(QUICK), key="ideas", label_visibility="collapsed")
         if pick:
@@ -1964,6 +1983,58 @@ def page_map():
                         st.link_button("Directions", safe_url(d))
 
 
+def page_explore():
+    """A city's must-see staples and its local favorites (from the place data), with links to look each one up."""
+    from azmulti import explore as EX
+    st.title("Explore", anchor=False)
+    st.caption("The places a city is known for, and the ones locals love that visitors often miss - picked from "
+               f"{len(get_catalog().df):,} Arizona places and their reviews. Look them up, or ask about any of them in chat.")
+    req = (plan_state() or {}).get("request") or {}
+    default = req.get("city") if req.get("city") in CITIES else "Phoenix"
+    c = st.columns([1.4, 2], vertical_alignment="bottom")
+    city = c[0].selectbox("City", CITIES, index=CITIES.index(default), key="ex_city")
+    what = c[1].segmented_control("Show", list(EX.KINDS), default="Things to do", key="ex_kind") or "Things to do"
+    kind = EX.KINDS[what]
+    t_must, t_local = st.tabs([":material/star: Must-sees", ":material/favorite: Local favorites"])
+    with t_must:
+        st.caption(f"What {city} is known for: top-ranked on TripAdvisor and the most-reviewed places rated 4.3+ "
+                   "(chains, malls and tour companies left out).")
+        explore_grid(EX.must_sees(city, kind, 8), "must")
+    with t_local:
+        st.caption(f"Rated 4.6+ by a smaller following, not chains and not the big names - the spots people in {city} "
+                   "rate highly. :green-badge[Locals mention it] means reviewers say locals go there.")
+        explore_grid(EX.local_favorites(city, kind, 8), "local")
+
+
+def explore_grid(rows: list[dict], tag: str):
+    if not rows:
+        st.info("Nothing in the data for this city yet - try another type or a nearby city.", icon=I["info"])
+        return
+    cols = st.columns(2)
+    for k, r in enumerate(rows):
+        with cols[k % 2], st.container(border=True, key=f"ex-{tag}-{k}"):
+            top = st.columns([0.6, 5], vertical_alignment="center")
+            top[0].markdown(stop_badge({"kind": r["kind"], "label": "", "meal": None, "place": {"categories": r["category"]}}))
+            top[1].markdown(md(f"**{r['name']}**" + ("  :green-badge[Locals mention it]" if r.get("loved_by_locals") else "")))
+            bits = [f"{I['star']} {r['rating']:.1f} ({r['reviews']:,})", r["category"], r["city"]]
+            if r.get("cost_pp"):
+                bits.insert(1, f"~${r['cost_pp']:.0f} per person")
+            st.caption(md(" · ".join(b for b in bits if b)))
+            if r.get("description"):
+                st.caption(md(snip(r["description"], 170)))
+            web = web_links({"name": r["name"], "city": r["city"]}, r["kind"])
+            links = [("Website", web.get("Website") or web.get("Find website")), ("Menu", web.get("Menu")), ("Map", r.get("url"))]
+            links = [(lbl, safe_url(u)) for lbl, u in links if safe_url(u)]
+            b = st.columns(len(links) + 1)
+            for col, (lbl, u) in zip(b, links):
+                col.link_button(lbl, u, use_container_width=True)
+            if b[-1].button("Ask", key=f"exask-{tag}-{k}", icon=":material/chat:", use_container_width=True,
+                            help="Ask Saguaro about this place (opens the chat on the Plan page)"):
+                if ask(f"Tell me about {r['name']} in {r['city']}") is not None:
+                    ss["_goto"] = "plan"
+                st.rerun()
+
+
 def page_group():
     st.header("Plan together")
     st.caption("Share your plan with a code. Everyone who joins sees the same itinerary, can change it by chat, and can vote "
@@ -2180,6 +2251,7 @@ def page_trips():
 
 # ================================================================== navigation (titles stay fixed)
 plan_page = st.Page(safe(page_plan), title="Plan", icon=":material/explore:", default=True)
+explore_page = st.Page(safe(page_explore), title="Explore", icon=":material/travel_explore:", url_path="explore")
 map_page = st.Page(safe(page_map), title="Map", icon=I["map"], url_path="map")
 trips_page = st.Page(safe(page_trips), title="My trips", icon=I["trips"], url_path="trips")
 group_page = st.Page(safe(page_group), title="Group", icon=I["group"], url_path="group")
@@ -2189,7 +2261,7 @@ if VIEWING:
     nav = st.navigation([st.Page(safe(page_shared_trip), title="Shared trip", icon=I["trips"], default=True)],
                         position="hidden")
 elif ss.planner.account:
-    nav = st.navigation([plan_page, map_page, trips_page, group_page], position="top")
+    nav = st.navigation([plan_page, explore_page, map_page, trips_page, group_page], position="top")
 else:  # an account is required: every address shows the sign-in page
     def _login_at(path: str):  # the app's other addresses (/map, /trips, /group) show the sign-in page too
         def page():
@@ -2198,7 +2270,7 @@ else:  # an account is required: every address shows the sign-in page
         return st.Page(safe(page), title="Sign in", icon=I["user"], url_path=path)
 
     nav = st.navigation([st.Page(safe(page_login), title="Sign in", icon=I["user"], default=True)]
-                        + [_login_at(x) for x in ("map", "trips", "group")], position="hidden")
+                        + [_login_at(x) for x in ("explore", "map", "trips", "group")], position="hidden")
 
 top_bar()
 session_bridge()

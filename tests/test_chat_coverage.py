@@ -302,3 +302,43 @@ def test_multi_day_reply_is_day_by_day_with_gpt(monkeypatch):
     assert out["request"]["days"] == 13
     assert out["answer"].startswith("A holiday trip")  # GPT-4o's short intro
     assert len(_re.findall(r"\*\*Day \d+ ", out["answer"])) == 13  # then every day, in order
+
+
+# ---------------------------------------------------------------- teammate feedback (Dec 1)
+
+def test_several_cities_in_one_day():
+    r = parse_request_rules("Saturday trip in Phoenix, Mesa and Scottsdale all in one day for 2")
+    assert r.days == 1 and r.same_day_cities == ["Phoenix", "Mesa", "Scottsdale"] and not r.legs
+    p = Planner()
+    p.ask("Saturday trip in Phoenix, Mesa and Scottsdale all in one day for 2, museums and hiking")
+    s = stops(p)
+    assert [x.get("city") for x in s][0] == "Phoenix" and s[-1].get("city") == "Scottsdale"
+    assert {x["place"]["city"] for x in s} >= {"Phoenix", "Scottsdale"}  # the stops really move between the cities
+    # the start form's switch
+    r = parse_request_rules("trip in Phoenix, Chandler and Tempe, several cities each day, from December 12 to December 13, for 4")
+    assert r.days == 2 and r.same_day_cities == ["Phoenix", "Chandler", "Tempe"]
+
+
+def test_food_for_each_meal():
+    r = parse_request_rules("Saturday in Phoenix for 2, a cafe for breakfast, mexican food for lunch, seafood food for dinner")
+    assert r.meal_cuisines == {"breakfast": "coffee", "lunch": "mexican", "dinner": "seafood"}
+    p = Planner()
+    p.ask("Saturday in Phoenix for 2, a cafe for breakfast, mexican food for lunch, seafood food for dinner")
+    meals = {s["label"]: (s["place"].get("categories") or "").lower() for s in stops(p) if s["kind"] == "restaurant"}
+    assert "mexican" in meals["Lunch"] and "seafood" in meals["Dinner"] and ("coffee" in meals["Breakfast"] or "cafe" in meals["Breakfast"])
+
+
+def test_itinerary_has_website_links():
+    a = Planner().ask("2 days in Tucson starting 2027-03-12 for 2, museums")["answer"]
+    assert "[Website](" in a and "[Menu](" in a and "[Map](" in a
+
+
+def test_explore_must_sees_and_local_favorites():
+    from azmulti import explore as EX
+    must = [r["name"] for r in EX.must_sees("Phoenix", "attraction", 8)]
+    assert "Camelback Mountain" in must and "Musical Instrument Museum" in must
+    rest = [r["name"] for r in EX.must_sees("Tucson", "restaurant", 8)]
+    assert not any(n in rest for n in ("Texas Roadhouse", "Cracker Barrel Old Country Store", "In-N-Out Burger"))  # no chains
+    local = EX.local_favorites("Sedona", "attraction", 8)
+    assert local and not set(r["name"] for r in local) & set(must)
+    assert all(r["rating"] >= 4.6 for r in local)

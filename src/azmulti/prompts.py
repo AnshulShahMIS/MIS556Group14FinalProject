@@ -47,7 +47,9 @@ Write in friendly, concise Markdown:
    prices, hours, menus or facts that are not in the data.
 3. Budget line: estimated total per person vs their budget, and that tax/tip/parking are extra.
    Use the transport mode given (drive / ride / walk / transit) for travel times.
-   Link each place name to its `url`. For restaurants, mention 1-2 `menu_highlights` or the `atmosphere` when useful.
+   Link each place name to its `url` (the map), and after each stop add its links from `web` on their own line:
+   "[Website](...)" (the `Website` or `Find website` link) and, for restaurants and bars, "[Menu](...)".
+   For restaurants, mention 1-2 `menu_highlights` or the `atmosphere` when useful.
 4. "Good to know": every item in `notes` (weather, sunrise/sunset, alerts, events, assumptions, discounts) and
    `issues`, then a Sources line: Google Maps listings (2021 snapshot) and TripAdvisor (Nov 2026); verify hours and prices.
 5. If `route_url` is present, add a link "Open the whole route in Google Maps".

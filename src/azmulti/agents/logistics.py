@@ -94,6 +94,8 @@ def route_node(state: PlannerState) -> dict:
         for a in range(len(attr)):
             for b in range(a + 1, len(attr)):
                 i, j = attr[a], attr[b]
+                if slots[i].get("city") != slots[j].get("city"):
+                    continue  # several cities in a day: each stop stays in its own city (the order of the cities is the plan)
                 before = _day_drive([slots[k] for k in idx])
                 slots[i]["place"], slots[j]["place"] = slots[j]["place"], slots[i]["place"]
                 after = _day_drive([slots[k] for k in idx])

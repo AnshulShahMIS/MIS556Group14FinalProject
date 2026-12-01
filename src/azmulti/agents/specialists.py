@@ -29,7 +29,8 @@ def _anchor(slots: list[dict], i: int, city_center) -> tuple[tuple[float, float]
         a = next((s["place"] for s in slots if s.get("place") and s["place"]["id"] == slots[i]["anchor_id"]), None)
         if a:
             return (a["lat"], a["lon"]), True
-    same_day =[(abs(j - i), s["place"]) for j, s in enumerate(slots) if s["day"] == day and s.get("place") and j != i]
+    same_day = [(abs(j - i), s["place"]) for j, s in enumerate(slots) if s["day"] == day and s.get("place") and j != i
+                and s.get("city") == slots[i].get("city")]  # (several cities in a day: stay near this stop's city)
     if same_day:  # average of the closest already-chosen stops (both neighbours when they exist)
         d0 = min(d for d, _ in same_day)
         near = [p for d, p in same_day if d == d0]
