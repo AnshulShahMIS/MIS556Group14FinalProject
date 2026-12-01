@@ -108,8 +108,12 @@ Four pages along the top, laid out like a trip planner (warm light theme by defa
 | **My trips** | Every trip you've planned. **New trip** keeps the old one here; **Open** brings it back to edit, **Delete** removes it. Kept across visits and devices when you're signed in. |
 | **Group** | Share the plan with a code, join a friend's plan, and vote on each stop together. |
 
-The header shows which AI is planning (**AI Built In Planner**, or GPT-4o with a key) and the buttons **Dark mode /
-Light mode**, **OpenAI key** (use your own key for this session), **Preferences** (what Saguaro remembers, favorites,
+**An OpenAI API key is required to use Saguaro.** Each person adds their own key with the **OpenAI key** button; it's kept
+only for that browser session and never saved. Without a key you can sign in, look at My trips and the map, and open
+share links, but the chat, the start form and every button that changes a plan ask for a key first.
+
+The header shows the AI status (**AI GPT-4o With Your Key**, or **No API Key Yet**) and the buttons **Dark mode /
+Light mode**, **OpenAI key** (add your own key for this session), **Preferences** (what Saguaro remembers, favorites,
 live-data status, about), **New trip** and the account menu.
 
 ### Accounts, trip confirmation and the checklist

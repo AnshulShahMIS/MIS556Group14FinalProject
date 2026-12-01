@@ -484,8 +484,28 @@ def date_range_picker(key: str, label: str = "Trip dates", default: tuple[date, 
     return start, end
 
 
+def key_ready() -> bool:
+    """Saguaro's agents run on GPT-4o with the visitor's own OpenAI key (kept for this session only); no key, no planning."""
+    return ss.planner.has_api_key
+
+
+def need_key_notice():
+    """Shown where planning starts when there's no key yet."""
+    with st.container(border=True, key="needkey"):
+        c = st.columns([5, 1.6], vertical_alignment="center")
+        c[0].markdown(md(":material/key: **Add your OpenAI API key to start planning.** Saguaro's agents run on GPT-4o "
+                         "with your own key. It's kept only for this browser session and never saved."))
+        if c[1].button("Add API key", key="needkey_btn", type="primary", icon=I["key"], use_container_width=True):
+            ss["_open_key"] = True
+            st.rerun()
+
+
 def ask(prompt: str) -> dict | None:
     """Send a message to the agents and track what changed in the itinerary."""
+    if not key_ready():  # every way of reaching the agents (chat, buttons, forms) comes through here
+        ss["_open_key"] = True
+        st.toast("Add your OpenAI API key to use Saguaro.", icon=I["key"])
+        return None
     prompt = (prompt or "")[:2000]
     pd_ = ss.get("pending_dates")
     iv_on = bool((ss.planner.state().get("interview") or {}).get("active"))
@@ -504,8 +524,14 @@ def ask(prompt: str) -> dict | None:
         logging.getLogger("app").error("request failed: %s", redact(e))
         ss.chat.append({"role": "assistant", "content": "Sorry - something went wrong. Your plan is unchanged; please try again."})
         return None
-    for err in out.get("llm_errors") or []:
-        st.toast(err + " Using the built-in planner for now.", icon=I["warn"])
+    errs = out.get("llm_errors") or []
+    if any("rejected" in e or "quota" in e for e in errs):  # the key stopped working: ask for one again
+        ss.planner.clear_api_key()
+        ss["_open_key"] = True
+        st.toast(errs[0] + " Please add a working key to keep planning.", icon=I["warn"])
+    else:
+        for err in errs:
+            st.toast(err + " That reply used the built-in fallback; try again in a moment.", icon=I["warn"])
     d = note_changes(before, out if any(s.get("place") for s in out.get("slots") or []) else None)
     ss.chat.append({"role": "assistant", "content": out.get("answer", ""), "trace": out.get("trace", []),
                     "plan_changed": bool(d["summary"])})
@@ -592,10 +618,8 @@ def key_dialog():
     st.caption("Use an OpenAI API key for GPT models. A ChatGPT subscription does not include API usage; API billing is separate.")
     if ss.planner.has_api_key:
         st.success("Your key is active for this session. It is hidden and never shown again.", icon=I["check"])
-    elif REQUIRE_USER_KEY or not os.getenv("OPENAI_API_KEY"):
-        st.info("No key added. Planning still works with the built-in planner.", icon=I["info"])
     else:
-        st.info("No key added. The agents use the app's own key.", icon=I["info"])
+        st.info("No key added yet. Saguaro needs your OpenAI API key to plan trips and answer questions.", icon=I["info"])
     st.caption("Only paste your key into apps you trust. Authentication and quota are checked when you add it.")
     c1, c2, c3 = st.columns([1.4, 1, 1])
     if c1.button("Use key for this session", type="primary", use_container_width=True):
@@ -954,9 +978,7 @@ def top_bar():
     key_clicked = prefs_clicked = new_clicked = False
     with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small",
                       wrap=True, key="topbar"):
-        bits = ["AI " + ("GPT-4o With Your Key" if ss.planner.has_api_key
-                         else "GPT-4o (App Key)" if os.getenv("OPENAI_API_KEY") and not REQUIRE_USER_KEY and os.getenv("AZ_OFFLINE", "0") != "1"
-                         else "Built In Planner")]
+        bits = ["AI GPT-4o With Your Key" if ss.planner.has_api_key else "No API Key Yet"]
         if ss.planner.shared_code:
             bits.append(f"shared trip {ss.planner.shared_code}")
         if acc:
@@ -1001,7 +1023,7 @@ def top_bar():
         components.html("<script>%s</script>" % in_app_page(
             THEME_SRC + f"if(sessionStorage.getItem('azSwitch')!=='{nid}'){{sessionStorage.setItem('azSwitch','{nid}');"
             "window.__azPick(document.documentElement.classList.contains('az-dark')?'Light':'Dark');}"), height=0)
-    if key_clicked:
+    if key_clicked or (ss.pop("_open_key", False) and acc):
         key_dialog()
     elif prefs_clicked:
         prefs_dialog()
@@ -1113,6 +1135,9 @@ def question_card() -> dict | None:
 
 
 def chat_box(q: dict | None, placeholder: str):
+    if not key_ready():
+        st.chat_input("Add your OpenAI API key (top right) to start chatting", disabled=True)
+        return
     prompt = st.chat_input("Type your answer..." if q else placeholder)
     if prompt:
         with st.spinner("Your agents are working..."):
@@ -1123,6 +1148,8 @@ def chat_box(q: dict | None, placeholder: str):
 def chat_panel(st_):
     """Left side of the planning screen: the conversation, quick follow-ups and the message box."""
     st.markdown("#### Chat with Saguaro")
+    if not key_ready():
+        need_key_notice()
     chat_messages(height=430)
     pending_buttons(st_)
     q = question_card()
@@ -1174,6 +1201,8 @@ def start_view():
         _, mid, _ = st.columns([1, 3, 1])
         with mid:
             st.title("Let's plan your trip", anchor=False)
+            if not key_ready():
+                need_key_notice()
             chat_messages()
             pending_buttons(None)
             q = question_card()
@@ -1190,6 +1219,8 @@ def start_view():
     _, mid, _ = st.columns([0.5, 5, 0.5])
     with mid:
         st.markdown("<div style='height:1.2rem'></div>", unsafe_allow_html=True)
+        if not key_ready():
+            need_key_notice()
         st.title("Where in Arizona?", anchor=False)
         st.markdown("Tell me the plan, or tap an idea and I'll ask a few quick questions.")
         with st.form("start_form", border=True):

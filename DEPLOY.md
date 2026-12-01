@@ -60,7 +60,8 @@ AZ_REQUIRE_USER_KEY = "1"
 ```
 
 - **Don't put your own `OPENAI_API_KEY` here** unless you're happy to pay for every visitor's GPT-4o use.
-  Visitors can paste their own key with the **OpenAI key** button; without one the built-in planner runs.
+  Visitors must paste their own key with the **OpenAI key** button: Saguaro can't be used without one (they can
+  still sign in, browse their trips and open share links, but planning and chat stay locked until a key is added).
   `AZ_REQUIRE_USER_KEY = "1"` makes sure the server's key is never used for visitors.
 - Never commit keys to GitHub. The `.gitignore` already excludes `.env` and `.streamlit/secrets.toml`.
 
