@@ -40,6 +40,9 @@ INTEREST_OPTS = ["Hiking & outdoors", "Museums & history", "Animals & zoos", "Fu
                  "Scenic views", "Art", "Tours & adventure", "Breweries & wineries"]
 FOOD_OPTS = ["Any food", "Mexican", "Italian", "American", "BBQ", "Pizza", "Sushi", "Steakhouse", "Vegetarian-friendly"]
 BUDGET_OPTS = ["Under $50 each", "$50-100 each", "$100-200 each", "No limit"]
+AROUND_OPTS = ["We'll need a rental car", "Our own car", "Uber / Lyft", "Walking & light rail"]
+AROUND_WORDS = {"We'll need a rental car": "we need a rental car", "Our own car": "we have our own car",
+                "Uber / Lyft": "we'll take uber", "Walking & light rail": "by light rail and bus"}
 EXTRA_OPTS = ["Kid-friendly everything", "Wheelchair accessible", "Vegetarian", "Hidden gems", "Indoor (beat the heat)",
               "Highly rated only", "Nothing else"]
 
@@ -47,6 +50,8 @@ QUESTIONS = [
     ("where", "Where in Arizona? Pick one city, or several in the order you'll visit them.", CITY_OPTS, True),
     ("when", "When are you going?", WHEN_OPTS, False),
     ("who", None, None, True),  # text/options depend on the scenario
+    ("around", "How will you get around? If you're flying in, I can add a rental car (pickup at the airport, "
+               "the cost in your budget and a booking reminder).", AROUND_OPTS, False),
     ("needs", "What should I plan for you? Pick all that apply.", NEED_OPTS, True),
     ("interests", "What are you into?", INTEREST_OPTS, True),
     ("food_budget", "Any food you love, and roughly what budget per person?", FOOD_OPTS + BUDGET_OPTS, True),
@@ -95,7 +100,9 @@ def start_from_request(message: str) -> tuple[dict, dict] | None:
                                r"\b(?:two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:people|adults|kids|friends)", t))
     known_when = bool(r.trip_date or r.weekday is not None or r.month or re.search(r"\bweek|weekend|tomorrow|today|tonight", t))
     scenario = "family" if r.has_kids or "family" in t else "friends" if "friends" in t else "custom"
+    from .agents.planner import TRANSPORT_SAID_RX
     skip = ["needs", "food_budget", "extras"] + (["who"] if known_who else []) + (["when"] if known_when else []) \
+        + (["around"] if TRANSPORT_SAID_RX.search(t) else []) \
         + (["interests"] if r.interests else [])
     iv = {"active": True, "scenario": scenario, "step": 0, "skip": skip,
           "answers": {"base_note": message.strip(), "days": r.days}}
@@ -156,6 +163,14 @@ def answer(iv: dict, message: str) -> tuple[dict, dict | None, bool]:
         a["when"] = {"this saturday": "Saturday", "this sunday": "Sunday", "next weekend": "next weekend"}.get(low, t or "Saturday")
     elif key == "who":
         a["who"] = t
+    elif key == "around":
+        pick = next((o for o in AROUND_OPTS if o.lower() in low), None)
+        if not pick and not skip:
+            from .agents.planner import NO_RENTAL_RX, RENTAL_RX
+            pick = ("Our own car" if NO_RENTAL_RX.search(low) else "We'll need a rental car" if RENTAL_RX.search(low) or "rent" in low
+                    else "Uber / Lyft" if re.search(r"uber|lyft|rideshare|taxi", low)
+                    else "Walking & light rail" if re.search(r"walk|rail|bus|transit", low) else None)
+        a["around"] = pick or "Our own car"
     elif key == "needs":
         picked = _pick(t, NEED_OPTS) or [o for o, rx in (("Hotel stay", r"hotel|stay|overnight|resort|motel|lodg"),
                                                           ("Night out", r"bar|drinks|night ?out|club"),
@@ -206,6 +221,8 @@ def summary(iv: dict) -> str:
             lines.append(f"- **When:** {a['when']}")
         if a.get("who"):
             lines.append(f"- **Who:** {a['who']}")
+        if a.get("around"):
+            lines.append(f"- **Getting around:** {a['around']}")
         if a.get("interests") or a.get("interests_note"):
             lines.append(f"- **Into:** {', '.join(a.get('interests') or []) or a.get('interests_note')}")
         return "\n".join(lines)
@@ -213,6 +230,8 @@ def summary(iv: dict) -> str:
              f"- **When:** {a.get('when', 'Saturday')}"]
     if a.get("who"):
         lines.append(f"- **Who:** {a['who']}")
+    if a.get("around"):
+        lines.append(f"- **Getting around:** {a['around']}")
     lines.append(f"- **Plan:** {', '.join(a.get('needs') or ['Activities', 'Lunch', 'Dinner'])}")
     if a.get("interests") or a.get("interests_note"):
         lines.append(f"- **Into:** {', '.join(a.get('interests') or []) or a.get('interests_note')}")
@@ -240,6 +259,8 @@ def compose(iv: dict) -> str:
             parts.append(a["when"])
         if a.get("who"):
             parts.append(a["who"])
+        if a.get("around"):
+            parts.append(AROUND_WORDS[a["around"]])
         if a.get("interests"):
             parts.append("we like " + ", ".join(INTEREST_WORDS.get(i, i.lower()) for i in a["interests"]))
         if a.get("interests_note"):
@@ -287,6 +308,8 @@ def compose(iv: dict) -> str:
     if "Night out" in needs and "under 21" not in who and sc != "family":
         want.append("go out for drinks after")
     parts.append("plan only: " + ", ".join(want))
+    if a.get("around"):
+        parts.append(AROUND_WORDS[a["around"]])
     if a.get("needs_note"):
         parts.append(a["needs_note"])
     # interests, food, budget, extras

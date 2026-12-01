@@ -10,7 +10,7 @@ import pytest  # noqa: E402
 
 from azmulti.graph import Planner  # noqa: E402
 
-FAMILY = ["Family day", "Scottsdale", "This Saturday", "2 adults, 2 kids, School-age kids",
+FAMILY = ["Family day", "Scottsdale", "This Saturday", "2 adults, 2 kids, School-age kids", "Our own car",
           "Activities, Lunch, Dinner, Hotel stay", "Animals & zoos, Fun & games", "Mexican, $50-100 each",
           "Kid-friendly everything", "Plan it"]
 
@@ -297,11 +297,14 @@ def test_typed_request_without_a_city_asks_only_whats_missing():
     q = out["interview"]["q"]
     assert out["intent"] == "chat" and q["key"] == "where" and q["multi"] and "7-day" in out["answer"]
     out = p.ask("Phoenix, Sedona, Grand Canyon")
-    assert out["interview"]["q"]["key"] == "interests"  # who and when were already given
+    assert out["interview"]["q"]["key"] == "around"  # who and when were already given
+    out = p.ask("We'll need a rental car")
+    assert out["interview"]["q"]["key"] == "interests"
     out = p.ask("Hiking & outdoors")
     assert out["interview"]["q"]["key"] == "confirm" and "Your request" in out["answer"]
     r = p.ask("Plan it")["request"]
     assert (r["days"], r["party_size"], r["month"], r["nightlife"], r["need_hotel"]) == (7, 14, 4, False, True)
+    assert r["rental_car"] and r["transport"] == "car"
     assert [lg["city"] for lg in r["legs"]] == ["Phoenix", "Sedona", "Grand Canyon Village"]
 
 

@@ -335,9 +335,26 @@ def template_answer(state: PlannerState) -> str:
     return "\n".join(lines)
 
 
+RENTAL_QUESTION = ("**Will you need a rental car?** The stops are a drive apart. If you're flying in, say *we need a rental car* "
+                   "and I'll add one (pickup at the airport, the cost in your budget and a booking reminder), "
+                   "or *we have our own car*.")
+
+
+def rental_question_needed(state: PlannerState) -> bool:
+    """A new driving plan where nobody has said how they'll get around: ask about a rental car (once)."""
+    from .planner import TRANSPORT_SAID_RX
+    req = state.get("request") or {}
+    if state.get("intent") != "new_plan" or req.get("transport", "car") != "car" or req.get("rental_car"):
+        return False
+    said = [state.get("user_message") or ""] + [m["content"] for m in state.get("history") or [] if m.get("role") == "user"]
+    return not any(TRANSPORT_SAID_RX.search(s.lower()) for s in said)
+
+
 def concierge_node(state: PlannerState) -> dict:
     payload = json.dumps(itinerary_payload(state), default=str)[:14000]
     answer, how = text(prompts.CONCIERGE, f"Itinerary data (JSON):\n{payload}", lambda: template_answer(state))
+    if rental_question_needed(state):
+        answer += "\n\n" + RENTAL_QUESTION
     trace = {"agent": "Concierge", "via": how, "did": "wrote the grounded itinerary answer"}
     hist = (state.get("history") or []) + [{"role": "user", "content": state["user_message"]}, {"role": "assistant", "content": answer}]
     return {"answer": answer, "history": hist[-12:], "trace": state.get("trace", []) + [trace]}

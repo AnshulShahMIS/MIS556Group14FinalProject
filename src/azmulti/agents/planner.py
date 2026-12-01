@@ -55,7 +55,15 @@ def _num(tok: str) -> int | None:
 
 
 RENTAL_RX = re.compile(r"\b(rental car|rent(?:ing)? a (?:car|vehicle|suv|minivan)|car rental|hire a car|"
-                       r"(?:need|get|want) (?:a )?(?:rental|car to drive)|pick up a car)\b")
+                       r"(?:need|get|want|needs|wants) (?:a )?(?:rental|car|vehicle|car to drive)|pick up a car|"
+                       r"need (?:some )?wheels|(?:need|have|going) to rent|(?:we'?ll|i'?ll|we will|i will) rent|flying in and (?:need|want) a car)\b")
+# said they won't rent: checked first, so "we don't need a car" isn't read as "need a car"
+NO_RENTAL_RX = re.compile(r"\b((?:our|my) own (?:car|vehicle)|bring(?:ing)? (?:our|my) (?:car|vehicle)|"
+                          r"driv(?:e|ing) (?:our|my) (?:own )?(?:car|vehicle)|(?:don'?t|do not|won'?t) need a (?:rental|car)|"
+                          r"no rental|without a rental|(?<!n't )(?<!not )(?:have|got) (?:a|our|my) car)\b")
+# anything said about getting around (if nothing is, the planner asks about a rental car after planning)
+TRANSPORT_SAID_RX = re.compile(r"\b(car|cars|drive|driving|rental|rent|uber|lyft|rideshare|taxi|walk|walking|on foot|"
+                               r"light rail|bus|transit|shuttle|vehicle|suv|minivan|wheels)\b")
 MAX_DAYS = 14
 _MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
 _TO = r"\s*(?:-|–|—|to|through|thru|until|till)\s*"
@@ -247,7 +255,7 @@ def parse_request_rules(text: str) -> TripRequest:
         r.transport = "rideshare"
     elif re.search(r"\b(light rail|bus|transit|public transport|metro|streetcar)\b", t):
         r.transport = "transit"
-    if RENTAL_RX.search(t):  # "we need a rental car": drive, and add the rental to the budget and checklist
+    if RENTAL_RX.search(t) and not NO_RENTAL_RX.search(t):  # "we need a (rental) car": drive, rental in budget + checklist
         r.rental_car, r.transport = True, "car"
     # Price, quality, atmosphere, indoor/outdoor, discounts, options
     r.free_only = bool(re.search(r"\bfree (things|stuff|activities|activity|attractions|day)\b|\bonly free\b|\bfor free\b|\bno cost\b", t))

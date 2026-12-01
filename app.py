@@ -1129,7 +1129,10 @@ def chat_panel(st_):
     if not q:  # the most used follow-ups as buttons, the rest one click away (keeps the chat column tidy)
         with st.container(horizontal=True, gap="small", vertical_alignment="center", key="followups"):  # wraps
             pick = None
-            for k, s in enumerate(FOLLOW_UPS[:4]):
+            last = ss.chat[-1]["content"] if ss.chat and ss.chat[-1]["role"] == "assistant" else ""
+            car_q = "Will you need a rental car?" in last  # the planner just asked: answer with one click
+            chips = (["We need a rental car", "We have our own car"] + FOLLOW_UPS[:2] if car_q else FOLLOW_UPS[:4])
+            for k, s in enumerate(chips):
                 if st.button(s, key=f"sugg-{len(ss.chat)}-{k}"):
                     pick = s
             with st.popover("More ideas"):

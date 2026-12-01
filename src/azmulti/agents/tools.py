@@ -187,7 +187,8 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "realloc"}
     if re.search(r"how much|total cost|what('?s| is| will) (the |it )?cost|budget breakdown|split (the )?(bill|cost)|per person cost|cost breakdown", t) and has_plan:
         return {"cmd": "budget"}
-    if has_plan and re.search(r"rental car|rent(ing)? a (car|vehicle)|car rental|(our|my) own car|don'?t need a (rental|car)|no rental", t):
+    from .planner import NO_RENTAL_RX, RENTAL_RX
+    if has_plan and (RENTAL_RX.search(t) or NO_RENTAL_RX.search(t)):
         return {"cmd": "transport"}
     if re.search(r"\b(uber|lyft|rideshare|taxi|walk(ing)?|on foot|light rail|transit|bus|drive|driving)\b", t) and has_plan \
             and re.search(r"(we'?ll|we will|we'?re|we are|i'?ll|instead|switch|use|take|by|go by|no car|don'?t have a car)", t) and not re.search(r"\bplan\b", t):
@@ -1159,8 +1160,8 @@ def h_transport(state, cmd):
     if (e := ensure_plan(state)):
         return {"answer": e}
     t = state["user_message"].lower()
-    rental = bool(re.search(r"rental car|rent(ing)? a (car|vehicle)|car rental", t)) and not re.search(
-        r"(our|my) own car|don'?t need a (rental|car)|no rental", t)
+    from .planner import NO_RENTAL_RX, RENTAL_RX
+    rental = bool(RENTAL_RX.search(t)) and not NO_RENTAL_RX.search(t)
     mode = ("car" if rental else "walking" if re.search(r"walk|on foot", t) else
             "rideshare" if re.search(r"uber|lyft|rideshare|taxi|no car|don'?t have a car", t)
             else "transit" if re.search(r"light rail|transit|bus", t) else "car")
@@ -1179,7 +1180,8 @@ def h_transport(state, cmd):
         st = run_pipeline(st, refill=False)
     out = {k: st.get(k) for k in ("slots", "budget", "quality", "route", "issues", "booking", "trace", "request", "rental")}
     out["answer"] = (("Added a **rental car**: it's in your budget and on the Checklist with a booking link."
-                      if rental else f"Switched to **{mode}**" + (" - no rental car." if state["request"].get("rental_car") else "."))
+                      if rental else "Got it - you'll drive your own car, so no rental car." if mode == "car" and NO_RENTAL_RX.search(t)
+                      else f"Switched to **{mode}**" + (" - no rental car." if state["request"].get("rental_car") else "."))
                      + "\n\n" + st["answer"])
     out["_did"] = f"transport -> {mode}"
     return out
