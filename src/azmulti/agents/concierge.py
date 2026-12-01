@@ -350,9 +350,35 @@ def rental_question_needed(state: PlannerState) -> bool:
     return not any(TRANSPORT_SAID_RX.search(s.lower()) for s in said)
 
 
+def trip_summary(state: PlannerState) -> dict:
+    """A small summary of a (long) trip for GPT-4o's introduction: where, when, who, and each day's main stops."""
+    req, b = state.get("request") or {}, state.get("budget") or {}
+    by_day: dict[int, list[str]] = {}
+    for s in state.get("slots") or []:
+        if s.get("place") and s["kind"] != "lodging":
+            by_day.setdefault(s["day"], []).append(s["place"]["name"])
+    return {"cities": [lg["city"] for lg in req.get("legs") or []] or [req.get("city")], "days": req.get("days", 1),
+            "party_size": req.get("party_size"), "kids": req.get("has_kids"), "interests": req.get("interests"),
+            "occasion": req.get("occasion"), "wheelchair": req.get("wheelchair"),
+            "per_person_total": b.get("total_pp"), "budget_per_person": b.get("budget_pp"), "budget_status": b.get("status"),
+            "highlights_by_day": {d: names[:3] for d, names in sorted(by_day.items())}}
+
+
 def concierge_node(state: PlannerState) -> dict:
-    payload = json.dumps(itinerary_payload(state), default=str)[:14000]
-    answer, how = text(prompts.CONCIERGE, f"Itinerary data (JSON):\n{payload}", lambda: template_answer(state))
+    stops = [s for s in state.get("slots") or [] if s.get("place")]
+    days = (state.get("request") or {}).get("days", 1)
+    if days > 1 or len(stops) > 8:
+        # Multi-day trips: the day-by-day itinerary is built from the plan itself (every day, in order, with times,
+        # links and why each stop was picked) - a long trip's data doesn't fit in one GPT-4o reply, and a free-form
+        # list lost the days. GPT-4o writes only the short introduction above it.
+        body = template_answer(state)
+        intro, how = text(prompts.CONCIERGE_INTRO, f"Trip summary (JSON):\n{json.dumps(trip_summary(state), default=str)}",
+                          lambda: "")
+        intro = re.sub(r"(?m)^\s*#+\s*", "", (intro or "").strip())[:700]
+        answer = (intro + "\n\n" if intro else "") + body
+    else:
+        payload = json.dumps(itinerary_payload(state), default=str)[:14000]
+        answer, how = text(prompts.CONCIERGE, f"Itinerary data (JSON):\n{payload}", lambda: template_answer(state))
     if rental_question_needed(state):
         answer += "\n\n" + RENTAL_QUESTION
     trace = {"agent": "Concierge", "via": how, "did": "wrote the grounded itinerary answer"}

@@ -287,3 +287,18 @@ def test_rain_answer_from_a_forecast():
     c = {"date": "2027-03-13", "forecast": True, "rain_pct": 60}
     assert rain_answer("Sedona", c).startswith("**Rain is likely** in Sedona on Saturday, March 13")
     assert "unlikely" in rain_answer("Sedona", {**c, "rain_pct": 5})
+
+
+# ---------------------------------------------------------------- the chat reply is day by day, with GPT-4o too
+
+def test_multi_day_reply_is_day_by_day_with_gpt(monkeypatch):
+    import re as _re
+
+    import azmulti.agents.concierge as C
+    monkeypatch.setattr(C, "text", lambda system, user, fb: ("A holiday trip built around animals and shopping.", "llm"))
+    p = Planner()
+    out = p.ask("trip in Phoenix from 2026-12-25 to 2027-01-06, for 3 people, $120 per person, we like zoo and animals, "
+                "fun activities, shopping, seafood food for dinner, wheelchair accessible, hidden gems")
+    assert out["request"]["days"] == 13
+    assert out["answer"].startswith("A holiday trip")  # GPT-4o's short intro
+    assert len(_re.findall(r"\*\*Day \d+ ", out["answer"])) == 13  # then every day, in order
