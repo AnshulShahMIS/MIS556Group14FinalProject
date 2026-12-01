@@ -13,6 +13,7 @@ follow-ups like "swap dinner for something cheaper" edit the existing plan.
 """
 from __future__ import annotations
 
+import re
 import uuid
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -79,6 +80,7 @@ class Planner:
     def __init__(self, account: dict | None = None):
         self.graph = build_graph()
         self.thread_id = str(uuid.uuid4())
+        self._undo_stack = []
         self.account: dict | None = account  # {"id", "username"} when signed in (see accounts.py); None = guest
         self.profile = load_profile(self._aid)
         self.trips: list[dict] = load_trips(self._aid)
@@ -121,8 +123,42 @@ class Planner:
         d.pop("_api_key", None)
         return d
 
+    UNDO_RX = re.compile(r"^\s*(undo|undo (that|it|the last change|this)|go back|revert( that| it)?|put it back( the way it was)?|"
+                         r"change it back|take that back)\W*$", re.I)
+
     def ask(self, message: str) -> dict:
         message = (message or "").strip()[:2000]
+        if self.UNDO_RX.match(message):
+            return self._undo()
+        # several questions about the plan in one message: answer each one ("is stop 1 good for kids and how long
+        # is the drive to stop 2?"); without a plan the Q&A agent already answers them together
+        if "?" in message and any(s.get("place") for s in self.state().get("slots") or []) and redact(message) == message \
+                and not (self.state().get("interview") or {}).get("active"):
+            from .advice import split_questions
+            subs = split_questions(message)
+            if len(subs) > 1:
+                outs = [self._ask_one(s) for s in subs]
+                out = dict(outs[-1])
+                out["answer"] = "\n\n".join(f"**{s}**\n\n{o.get('answer') or ''}" for s, o in zip(subs, outs))
+                return out
+        return self._ask_one(message)
+
+    def _undo(self) -> dict:
+        """Put the plan back the way it was before the last change."""
+        st = self.state()
+        if not self._undo_stack:
+            return {**st, "intent": "chat", "llm_errors": [], "trace": [{"agent": "Planner", "via": "rules", "did": "nothing to undo"}],
+                    "answer": "There's nothing to undo yet."}
+        prev = self._undo_stack.pop()
+        msg = "Undone - the plan is back to how it was before your last change."
+        hist = (prev.get("history") or []) + [{"role": "user", "content": "undo"}, {"role": "assistant", "content": msg}]
+        self.graph.update_state(self.cfg, {**prev, "history": hist[-12:]}, as_node="concierge")
+        if any(s.get("place") for s in prev.get("slots") or []):
+            self.save_trip()
+        return {**self.state(), "intent": "chat", "llm_errors": [], "answer": msg,
+                "trace": [{"agent": "Planner", "via": "rules", "did": "undid the last change"}]}
+
+    def _ask_one(self, message: str) -> dict:
         if redact(message) != message:
             # Someone pasted a key/token into the chat: don't process, store, share or send it anywhere.
             st = self.state()
@@ -148,6 +184,10 @@ class Planner:
             llm.reset_session_key(key_token)
             llm._errors.reset(err_token)
         out["llm_errors"] = errors
+        old_slots = [(s.get("id"), (s.get("place") or {}).get("id"), s.get("target")) for s in before.get("slots") or []]
+        new_slots = [(s.get("id"), (s.get("place") or {}).get("id"), s.get("target")) for s in out.get("slots") or []]
+        if before.get("slots") and old_slots != new_slots:
+            self._undo_stack = (self._undo_stack + [before])[-10:]
         if out.get("answer"):
             out["answer"] = sanitize_markdown(out["answer"])
         self.profile = update_from_turn(out.get("profile") or self.profile, out)
@@ -168,6 +208,7 @@ class Planner:
         return out
 
     # ---------------- shared itineraries / collaborative editing
+    _undo_stack: list = []  # replaced per instance on first change (see ask)
     shared_code: str | None = None
     shared_version: int = 0
     display_name: str = "someone"
@@ -257,6 +298,7 @@ class Planner:
         self.profile = {"memory_on": False}
         self.trips, self.trip_id = [], None
         self.thread_id = str(uuid.uuid4())
+        self._undo_stack = []
         self.shared_code, self.shared_version = None, 0
 
     def forget(self) -> None:
@@ -405,6 +447,7 @@ class Planner:
                 return False
         self.save_trip()
         self.thread_id = str(uuid.uuid4())
+        self._undo_stack = []
         self.graph.update_state(self.cfg, dict(rec["state"]), as_node="concierge")
         self.trip_id = trip_id
         self.shared_code, self.shared_version = None, 0
@@ -424,6 +467,7 @@ class Planner:
         """New trip: the current plan is kept in My trips, then a fresh conversation starts."""
         self.save_trip()
         self.thread_id = str(uuid.uuid4())
+        self._undo_stack = []
         self.trip_id = None
         self.shared_code, self.shared_version = None, 0
 

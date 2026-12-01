@@ -130,6 +130,9 @@ def parse_request_rules(text: str) -> TripRequest:
     m_wk = re.search(r"\b(?:a|one|1)[- ]?week(?:[- ]long)?\b|\bweek[- ]long\b|\bfor (?:a|one) week\b|\b(two|2)[- ]weeks?\b", t)
     if m_wk:
         r.days = MAX_DAYS if m_wk.group(1) else 7
+    m_nights = re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]nights?\b", t)
+    if m_nights and not re.search(r"\b\d{1,2}[- ]days?\b|weekend|week\b", t):
+        r.days = max(1, min(MAX_DAYS, (_num(m_nights.group(1)) or 1) + 1))
     m = re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]days?\b", t)
     if m and not re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]days?\s+(in|at)\b", t):
         r.days = max(1, min(MAX_DAYS, _num(m.group(1)) or 1))
@@ -181,6 +184,8 @@ def parse_request_rules(text: str) -> TripRequest:
         k = re.search(r"\b(\d|one|two|three|four|five)\s+(?:little\s+|young\s+|small\s+)?(?:kids?|children|child|toddlers?|boys?|girls?|sons?|daughters?)", t)
         if not m:  # "with two kids" -> two adults + kids, unless a group size was given
             r.party_size = 2 + ((_num(k.group(1)) or 1) if k else (2 if re.search(r"kids|children|toddlers|babies", t) else 1))
+        elif k and re.search(r"adults?|parents|grown", m.group(0)):  # "2 adults and 2 kids": adults + kids
+            r.party_size = (_num(m.group(1)) or 2) + (_num(k.group(1)) or 1)
     m = re.search(r"(?:all|we're|we are|everyone is|aged?)\s+(\d{2})\b", t)
     if m:
         r.min_age = int(m.group(1))
@@ -215,6 +220,8 @@ def parse_request_rules(text: str) -> TripRequest:
     for occ in ("birthday", "anniversary", "bachelorette", "bachelor", "graduation", "family outing", "team outing"):
         if occ in t:
             r.occasion = occ
+            break
+    r.sunrise = bool(re.search(r"\bsunrise\b|\bat dawn\b|first light", t))
     if re.search(r"half[- ]day|morning", t) and not re.search(r"evening|night|dinner", t):
         r.start_time, r.end_time = 480, 840
     elif re.search(r"afternoon", t) and not re.search(r"morning|dinner|night", t):
@@ -276,7 +283,7 @@ def parse_request_rules(text: str) -> TripRequest:
                    if re.search(rx, t)]
     r.want_options = bool(re.search(r"\boptions\b|budget,? balanced|three plans|3 plans|different price", t))
     r.halal = "halal" in t
-    r.need_hotel = bool(re.search(r"\b(hotel|motel|resort|place to stay|where to stay|stay overnight|overnight stay|lodging|"
+    r.need_hotel = bool(m_nights) or bool(re.search(r"\b(hotel|motel|resort|place to stay|where to stay|stay overnight|overnight stay|lodging|"
                                   r"b&b|bed and breakfast|staycation|somewhere to sleep)\b", t))
     if re.search(r"\bplan only:|\bonly plan\b|\bjust (plan|need)\b", t):
         r.needs_specified = True
@@ -296,7 +303,7 @@ def parse_request_rules(text: str) -> TripRequest:
     # a cleaner phrase itself). Food and nightlife words are left to the dining agent.
     words = [w for ws in INTEREST_WORDS.values() for w in ws if re.search(rf"\b{re.escape(w)}", t)]
     adjectives = re.findall(r"\b(fun|easy|relaxing|romantic|scenic|adventurous|active|quiet|unique|instagrammable|educational)\b", t)
-    r.activity_text = " ".join(dict.fromkeys(adjectives + words)) or re.sub(r"\$\s?\d[\d,]*|\b\d+\b", " ", text)[:200]
+    r.activity_text = " ".join(dict.fromkeys(adjectives + words)) or _what_they_want(text)
     legs = parse_legs(text, r)
     if legs:
         r.legs, r.city, r.days = legs, legs[0]["city"], sum(lg["days"] for lg in legs)
@@ -418,13 +425,32 @@ def parse_revision_rules(text: str) -> Revision | None:
                     new_query=new_part or text, cuisine=cuis, make_kid_friendly=kid)
 
 
+FILLER = set("""a an the and or but with for of in on at to from by about because due my our your we i me us you they them it
+is are be been am will would can could should want wants like need needs please plan planning trip day days night nights
+weekend week today tomorrow tonight morning afternoon evening this next last people person adults adult kids kid children
+child toddlers toddler family friends friend couple group friendly kid-friendly heat hot cold weather indoor indoors outdoor
+outdoors inside outside budget cheap each per head dollars bucks total around near arizona az january february march april may
+june july august september october november december monday tuesday wednesday thursday friday saturday sunday all over under
+aged age years old some any fun good great nice things thing stuff do go see visit spend""".split())
+
+
+def _what_they_want(text: str) -> str:
+    """The words in a request that say what to do ("pottery class, axe throwing"), without the trip details around them,
+    for the activity search when none of the known interest words matched. Empty when nothing is left."""
+    from ..catalog import get_catalog
+    cities = {w for c in get_catalog().cities for w in c.lower().split()}
+    words = [w for w in re.findall(r"[a-z][a-z'-]+", text.lower()) if w not in FILLER and w not in cities]
+    return " ".join(words[:12])
+
+
 NON_AZ_PLACES = ["las vegas", "vegas", "los angeles", "san diego", "san francisco", "new york", "chicago", "denver",
                  "albuquerque", "santa fe", "salt lake", "seattle", "miami", "dallas", "austin", "houston", "nevada",
                  "california", "utah", "new mexico", "texas", "colorado", "mexico city", "hawaii", "florida", "zion",
                  "yosemite", "moab", "palm springs", "orlando", "boston", "portland"]
 TRIP_WORDS = (r"\b(plan|trip|itinerary|day out|visit|things to do|what to do|recommend|suggest|where (should|can|to)|"
               r"date night|weekend|vacation|getaway|explore|tour|eat|food|restaurant|dinner|lunch|breakfast|brunch|"
-              r"drinks|bar|go out|activities|activity|hike|hiking|museum|outing|itinerary|spend the day|day in|night in)\b")
+              r"drinks|bar|go out|activities|activity|hike|hiking|museum|outing|itinerary|spend the day|day in|night in|"
+              r"go to|going to|travel|traveling|travelling|holiday|honeymoon|week in|days in|arizona)\b")
 
 
 def mentioned_az_city(text: str) -> str | None:
@@ -635,7 +661,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
     if by_day:  # multi-city: rain is handled day by day below
         rainy = False
     if r.indoor_only or rainy:
-        interests = [i for i in interests if i not in ("outdoors", "gardens")] or ["history_culture", "family_fun"]
+        interests = [i for i in interests if i not in ("outdoors", "gardens", "animals")] or ["history_culture", "family_fun"]
         if rainy and not r.indoor_only:
             notes.append("Rain in the forecast, so I picked indoor activities instead of outdoor ones.")
     occasion = f" {r.occasion}" if r.occasion else ""
@@ -663,7 +689,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         dc = (by_day or {}).get(day)
         if dc:  # this day's city weather
             hot, rainy, sunrise, sunset = dc["hot"], dc["rainy"], dc["sunrise"], dc["sunset"]
-            dry = [i for i in base_interests if i not in ("outdoors", "gardens")] or ["history_culture", "family_fun"]
+            dry = [i for i in base_interests if i not in ("outdoors", "gardens", "animals")] or ["history_culture", "family_fun"]
             interests = dry if (r.indoor_only or rainy) else list(base_interests)
             if r.indoor_only or rainy:
                 attr_extra["indoor_only"] = True
@@ -680,7 +706,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         first = interest(a_i)
         # Heat: an outdoor morning starts ~15 min after sunrise, and breakfast moves to after it (brunch),
         # so the hike isn't pushed into the late-morning heat.
-        early = hot and first in ("outdoors", "gardens") and S <= 600 and r.want_activities and S < 960
+        early = (hot or (r.sunrise and day == 1)) and first in ("outdoors", "gardens") and S <= 600 and r.want_activities and S < 960
         if bfast and not early:
             add(day, "restaurant", "Breakfast", t, 60, f"breakfast brunch cafe {vibe}", meal="breakfast")
             t += 75
@@ -748,7 +774,8 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
 
 
 PLAN_BOUND_CMDS = {"feedback", "transport", "add_stop", "nearby", "realloc", "budget", "favorite",
-                   "alternatives", "use_alt", "book", "share", "vote", "remove", "distance"}
+                   "alternatives", "use_alt", "book", "share", "vote", "remove", "distance", "retime", "closer",
+                   "relax", "more", "add_hotel", "no_hotel", "route_total"}
 
 
 def route_command(msg: str, state: PlannerState) -> dict | None:
@@ -961,7 +988,7 @@ def _planner_core(state: PlannerState) -> dict:
         assumed.append(f"ZIP {req.zip_code} isn't in the Arizona data, so I used the {req.city} centre.")
         req.zip_code = None
     if not req.activity_text:
-        req.activity_text = msg[:300]
+        req.activity_text = _what_they_want(msg)
     req = apply_profile(req, state.get("profile") or {}, assumed)
     trace.append({"agent": "Planner", "via": "rules", "did": f"{req.city}, {req.days} day(s), party of {req.party_size}"
                   + (f", ${req.budget_per_person:.0f}/person" if req.budget_per_person else "")

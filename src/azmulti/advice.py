@@ -15,6 +15,14 @@ import re
 QWORDS = r"(?:what|which|how|where|when|why|who|is|are|do|does|did|can|could|should|would|will|any)"
 
 TOPICS = (
+    ("distance", r"how (?:far|long)\b.*\b(?:from|to|between|drive|away)\b|(?:drive|driving|distance) (?:from|to|between)\b|"
+                 r"how many (?:miles|hours|km)\b"),
+    ("pack", r"\b(?:pack|packing|bring|wear|clothes|clothing|dress)\b"),
+    ("safety", r"\b(?:safe|safety|dangerous|danger|crime|scorpions?|snakes?|rattlesnakes?)\b"),
+    ("cost", r"how much (?:does|do|will|would|is) (?:a |an |the )?(?:trip|vacation|visit|it cost|week|day|weekend)|"
+             r"(?:trip|vacation|travel)(?:ing)? (?:to|in) arizona cost|\bbudget for (?:a|my|the|our) trip|(?:is|are) arizona expensive|"
+             r"how expensive"),
+    ("pets", r"\b(?:dogs?|pets?|puppy|pupp(?:y|ies))\b"),
     ("days", r"how (?:many|much) (?:days?|nights?|time)|how long (?:should|do|would|to|is|for)|"
              r"(?:days?|nights?|week|time) (?:is|are|do|would be) (?:it )?(?:worth|enough|needed|ideal)|how long .*\b(?:trip|stay|visit)"),
     ("cities", r"(?:what|which) (?:cities|city|towns?|places|areas|parts|spots|destinations)|where should (?:i|we) (?:go|visit|stay|start)|"
@@ -43,7 +51,77 @@ FIRST_TRIP = (("5 days", "Phoenix (2) → Sedona (2) → Grand Canyon (1)"),
 
 def topic(q: str) -> str | None:
     ql = q.lower()
-    return next((name for name, rx in TOPICS if re.search(rx, ql)), None)
+    kind = next((name for name, rx in TOPICS if re.search(rx, ql)), None)
+    if kind == "distance" and len(_places_named(q)) < 1:
+        return None  # "how far is stop 3?" - a question about the plan, not between cities
+    if kind == "cities" and re.search(r"\bstay\b", ql):
+        from .agents.planner import mentioned_az_city
+        if mentioned_az_city(q):
+            return None  # "where should I stay in Scottsdale?" - hotels there (place search)
+    if kind in ("pack", "pets", "safety") and re.search(r"\b(stop \d|this (place|hike|trail|restaurant)|the (first|second|third|last) stop)\b", ql):
+        return None
+    return kind
+
+
+def _places_named(q: str) -> list[str]:
+    """Arizona cities / landmarks named in a question, in order ("Grand Canyon" counts)."""
+    from .agents.planner import cities_in_order, mentioned_az_city
+    out = [c for _, c in cities_in_order(q)]
+    if not out and mentioned_az_city(q):
+        out = [mentioned_az_city(q)]
+    return list(dict.fromkeys(out))
+
+
+def _distance(q: str, cat) -> str:
+    from .catalog import haversine_km
+    from .units import dist
+    named = _places_named(q)
+    if len(named) == 1:
+        named = ["Phoenix", named[0]] if named[0] != "Phoenix" else named
+    if len(named) < 2:
+        return ""
+    a, b = named[0], named[1]
+    pa, pb = cat.locate(a), cat.locate(b)
+    if not pa or not pb:
+        return ""
+    road = haversine_km(pa[0], pa[1], pb[0], pb[1]) * 1.28  # roads aren't straight lines
+    mins = road / (95 if road > 80 else 50) * 60
+    h, m = int(mins // 60), int(round(mins % 60 / 5) * 5)
+    when = f"{h} h {m:02d} min" if h else f"{m} min"
+    return (f"**{a.replace(' Village', '')} to {b.replace(' Village', '')}: about {dist(road)} by road, roughly {when} of "
+            f"driving** without stops or traffic." + (" Most people break it up with a night or two on the way."
+                                                         if mins > 240 else ""))
+
+
+PACK = ("**What to pack:** sunscreen, a hat and sunglasses all year; a refillable water bottle (carry 1 liter per person "
+        "per hour of hiking); comfortable shoes with grip for rocky trails; and layers, since deserts cool off fast at night. "
+        "**Summer:** light breathable clothes, electrolytes, and start hikes at sunrise. **Winter:** a warm jacket for "
+        "Flagstaff, Sedona evenings and the Grand Canyon (it can snow up north), but t-shirt weather in Phoenix and Tucson.")
+SAFETY = ("**Arizona is a safe, popular place to visit**; the main risks are the outdoors, not crime. Heat is the big one: "
+          "carry plenty of water, hike early, and turn back if you run low. Stay on marked trails, watch for rattlesnakes "
+          "and scorpions (shake out shoes at campsites), and don't cross flooded washes during summer monsoon storms. "
+          "In cities, the usual care applies: lock your car and keep valuables out of sight at trailheads.")
+PETS = ("**Dogs:** most city parks and Sedona's national forest trails allow leashed dogs - bring extra water and avoid hot "
+        "pavement and midday hikes (paws burn on summer rock). Grand Canyon National Park allows leashed pets only on the "
+        "South Rim trails above the rim, not below it; some Phoenix preserves (like Camelback Mountain) ban dogs in the "
+        "heat. Check the trail's own page before you go.")
+
+
+def _cost(cat) -> str:
+    df = cat.df
+    def med(kind: str, default: float) -> float:
+        v = df[(df.kind == kind) & (df.cost_pp.fillna(0) > 0)].cost_pp.median()
+        return float(v) if v == v and v else default  # (NaN != NaN when there's no data)
+    food, hotel, act = med("restaurant", 20.0), med("lodging", 75.0), med("attraction", 20.0)
+    room = hotel  # the data's lodging cost is per room per night; two people share it
+    low = round(food * 2 + room / 2 * 0.7)
+    high = round(food * 3.5 + room / 2 * 1.6 + act * 1.5)
+    return (f"**Roughly ${low}-{high} per person per day** before flights and a car, based on the places in my data: a meal "
+            f"is typically about ${food:.0f} per person, a hotel room about ${room:.0f} a night (about ${room / 2:.0f} each "
+            f"when two share), "
+            f"and paid attractions about ${act:.0f} (many hikes and viewpoints are free; the Grand Canyon charges $35 per car). "
+            "A rental car adds about $45-85 a day. Tell me your budget and I'll plan within it.")
+
 
 
 def split_questions(msg: str) -> list[str]:
@@ -95,7 +173,11 @@ def answer(q: str, cat, kind: str | None = None) -> str:
                 + chr(10) * 2 + "With only a weekend, pick one area (Phoenix & Scottsdale, or Sedona) rather than driving between them.")
     if kind == "cities":
         return _cities(cat)
-    return {"season": SEASONS, "around": AROUND}.get(kind, "")
+    if kind == "distance":
+        return _distance(q, cat)
+    if kind == "cost":
+        return _cost(cat)
+    return {"season": SEASONS, "around": AROUND, "pack": PACK, "safety": SAFETY, "pets": PETS}.get(kind, "")
 
 
 PLAN_IT = ("Want me to plan it? Say something like *2 days in Phoenix, then 2 days in Sedona, then 2 days at the "

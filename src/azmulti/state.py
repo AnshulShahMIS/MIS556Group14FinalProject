@@ -27,6 +27,7 @@ class TripRequest(BaseModel):
     party_size: int = Field(2, ge=1, le=30)
     min_age: Optional[int] = Field(None, description="age of the youngest person if known")
     has_kids: bool = False
+    sunrise: bool = Field(False, description="traveler wants to start at sunrise (sunrise hike / photos)")
     budget_per_person: Optional[float] = Field(None, description="USD per person for the whole plan")
     tier: Literal["budget", "balanced", "premium"] = "balanced"
     interests: list[str] = Field(default_factory=list, description=f"subset of {THEME_NAMES}")

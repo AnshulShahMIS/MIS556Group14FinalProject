@@ -47,6 +47,11 @@ class Catalog:
             | self.df.primary_category.fillna("").eq("Railroad company"))
         if "kids_only" not in self.df:
             self.df["kids_only"] = False
+        # outdoor places the theme tags miss (dog parks, mini golf, trailheads), so "indoor only" really means indoors
+        if "outdoor" in self.df:
+            self.df["outdoor"] = self.df["outdoor"].fillna(False).astype(bool) | self.df.primary_category.fillna("").str.contains(
+                r"\bpark\b|dog park|trail|hiking|preserve|golf|garden|lake|beach|mountain|canyon|campground|"
+                r"scenic|lookout|viewpoint|playground|state park|national park|ranch|zoo", case=False, regex=True)
         # Stadiums / arenas / event venues open for events, so their posted hours don't apply
         self.df["event_venue"] = self.df.categories.fillna("").str.contains(
             r"Stadium|Arena|Amphitheater|Baseball field|Event venue|Concert hall|Performing arts theater|Rodeo", regex=True)

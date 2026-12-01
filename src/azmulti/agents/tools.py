@@ -86,7 +86,8 @@ def find_stops(text: str, state) -> list[int]:
 def ensure_plan(state) -> str | None:
     if not filled(state):
         return ("There's no plan yet, so there's nothing to do that with. Tell me where and what kind of day you want, "
-                "for example *\"Saturday in Tempe for 3 friends, $80 each, a museum and pizza\"*.")
+                "for example *\"Saturday in Tempe for 3 friends, $80 each, a museum and pizza\"*. (I don't book anything myself: "
+                "once there's a plan, I prepare the reservation and hotel booking links for you to confirm.)")
     return None
 
 
@@ -120,8 +121,32 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "reviews"}
     if re.search(r"\bcompare\b|\bvs\.?\b|\bversus\b|which (one )?is better", t):
         return {"cmd": "compare"}
-    if has_plan and re.search(r"\b(remove|delete|get rid of|take out|cut out|no need for|drop)\b", t) and find_stops(t, state):
+    if has_plan and re.search(r"\b(remove|delete|get rid of|take out|cut out|no need for|drop|skip|don'?t need)\b", t) \
+            and find_stops(t, state) and not re.search(r"\bhotel\b", t):
         return {"cmd": "remove"}
+    if has_plan and not re.search(r"\bdates?\b|\d{4}-\d\d|\b(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d|\bdays?\b", t) \
+            and ((re.search(r"\b(move|push|shift|bump|change|make)\b.*\b(later|earlier|sooner|to \d|at \d)", t) and find_stops(t, state))
+                     or re.search(r"\b(start|begin|leave|head out|get going)\b.*\b(earlier|later|at \d|by \d|around \d)", t)
+                     or re.search(r"^(earlier|later) (start|please)", t)):
+        return {"cmd": "retime"}
+    if has_plan and re.search(r"less (driving|drive|travel|time in the car)|(too much|so much|a lot of) driving|closer together|"
+                              r"(stops|places) (closer|nearer)|minimi[sz]e (driving|travel)|shorter drives?", t):
+        return {"cmd": "closer"}
+    if has_plan and re.search(r"(more )?(relaxed|relaxing|chill|laid[- ]back|slower|easier) (pace|day|trip|plan|schedule)|"
+                              r"\b(more relaxed|less rushed|less busy|less packed|too (busy|packed|rushed|much))\b|slow (it )?down", t):
+        return {"cmd": "relax"}
+    if has_plan and MORE_RX.search(t):
+        return {"cmd": "more"}
+    if has_plan and re.search(r"\b(add|need|want|book|get|find)\b.*\b(a |an )?(hotel|place to stay|somewhere to stay|lodging|motel|resort)\b|"
+                              r"(stay|staying) (the night|overnight)", t) \
+            and not any(s["kind"] == "lodging" for s in filled(state)) and not re.search(r"\bcheap", t):
+        return {"cmd": "add_hotel"}
+    if has_plan and re.search(r"\b(cheaper|different|another|better|swap|change|replace)\b.*\bhotel\b|\bhotel\b.*\b(cheaper|swap)", t) \
+            and not any(s["kind"] == "lodging" for s in filled(state)):
+        return {"cmd": "no_hotel"}
+    if has_plan and re.search(r"total (drive|driving|travel|car) time|how (much|long) (will we be |are we |is the )?(driving|in the car)|"
+                              r"how much driving|total distance", t):
+        return {"cmd": "route_total"}
     if has_plan and re.search(r"how far|how long (is|does|will|would)? ?(the )?(drive|ride|walk|it take|to get)|distance (between|from|to)|how many (miles|km)", t):
         return {"cmd": "distance"}
     if has_plan and re.search(r"cheapest|least expensive|cheaper (options|places|choices|spots)|more affordable", t) and find_stops(t, state):
@@ -178,7 +203,7 @@ def detect_command(text: str, state) -> dict | None:
     if re.search(r"\b(events?|festivals?|concerts?|what'?s (happening|on|going on)|things happening|games?|spring training|season)\b", t) \
             and not re.search(r"\bplan\b", t):
         return {"cmd": "events"}
-    if (re.search(r"\b(weather|forecast|temperature|how hot|how cold|rain|sunset|sunrise|heat)\b", t)
+    if (re.search(r"\b(weather|forecast|temperature|how hot|how cold|rain|sunset|sunrise|sun sets?|sun rises?|heat)\b", t)
             or re.search(r"\b(is it|will it be|is it going to be|how) (too )?(hot|cold|warm|chilly|rainy)\b", t)) and ("?" in t or re.search(r"what|when|how|is it", t)):
         return {"cmd": "weather"}
     if re.search(r"\b(share|send (it|this)|export|download|link to the plan|calendar|ics)\b", t):
@@ -516,7 +541,8 @@ def h_add_stop(state, cmd):
 
 
 TOP_RX = re.compile(r"\b(top|best)\s*(\d{1,2}|five|ten|three)?\s*(tourist\s+)?(attractions?|things to do|places to (see|visit|go)|sights|spots|activities)\b"
-                    r"|\b(recommend|suggest)\b.*\b(attractions?|things to do|places to (see|visit))\b")
+                    r"|\b(recommend|suggest)\b.*\b(attractions?|things to do|places to (see|visit))\b"
+                    r"|^(what are|what's|what is|are there|any|some|got any|know any)\b[^.,;]*\b(things to do|places to (see|visit|go)|attractions|activities)\b")
 NUM = {"three": 3, "five": 5, "ten": 10}
 
 
@@ -533,13 +559,14 @@ def top_attractions(text: str, state=None, k: int = 5) -> dict:
     stop = (r"\b(top|best|\d+|five|ten|three|tourist|attractions?|things to do|places to (see|visit|go)|sights|spots|in|near|around|"
             r"for|me|us|my|our|recommend|suggest|show|give|what are|the|a|an|some|please|family|families|kids?|children|child|"
             r"young|little|toddlers?|teens?|who|that|love|loves|like|likes|enjoy|enjoys|into|we|we're|are|is|and|with|of|"
-            r"people|friends|couple|wheelchair|accessible|free|cheap|budget|stars?|or better|rated|here|there|this area)\b")
+            r"people|friends|couple|wheelchair|accessible|free|cheap|budget|stars?|or better|rated|here|there|this area|"
+            r"friendly|fun|cool|good|great|nice|awesome|interesting|any|things|do|see|go|visit|can|places?)\b")
     words = re.sub(stop, " ", text.lower())
     if city:
         words = words.replace(city.lower(), " ")
     # embed the traveler's own words; the filters below handle kids / accessibility / price
     query = " ".join(re.sub(r"[^a-z' -]", " ", words).split()) or " ".join(i.replace("_", " ") for i in r.interests) \
-        or "popular must-see attraction"
+        or ("family attraction kids love: zoo, aquarium, children's museum, play" if r.has_kids else "popular must-see attraction")
     avoid = ["not_a_destination"] + (["adults_only"] if r.has_kids else [])
     require = (["wheelchair"] if r.wheelchair else []) + (["kids"] if r.has_kids else [])
     hits = cat.search(query, kind="attraction", center=center, radius_km=40, k=3 * k, avoid=avoid, require=require,
@@ -1268,13 +1295,236 @@ def h_reviews(state, cmd):
             "_did": f"reviews for {len(places[:5])} place(s)"}
 
 
+
+
+# ------------------------------------------------------------------ timing, pace, driving, hotel
+
+def _minutes(text: str) -> int | None:
+    """'7pm', '7:30 pm', '19:00' -> minutes after midnight."""
+    m = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)", text) or re.search(r"\b(\d{1,2}):(\d{2})\b()", text)
+    if not m:
+        return None
+    h, mi, ap = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").replace(".", "")
+    if ap == "pm" and h < 12:
+        h += 12
+    if ap == "am" and h == 12:
+        h = 0
+    return h * 60 + mi if 0 <= h < 24 else None
+
+
+def _delta(text: str) -> int:
+    """'an hour later' -> 60, 'by 30 minutes' -> 30, 'two hours' -> 120 (default an hour)."""
+    m = re.search(r"\b(\d{1,3}|half an?|an?|one|two|three)\s*(hours?|hrs?|minutes?|mins?)\b", text)
+    if not m:
+        return 60
+    n = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "half a": 0.5, "half an": 0.5}.get(m.group(1))
+    n = n if n is not None else int(m.group(1))
+    return int(n * 60) if m.group(2).startswith("h") else int(n)
+
+
+def h_retime(state, cmd):
+    """'move dinner later', 'push stop 3 to 7pm', 'start earlier', 'start at 8am'."""
+    if (e := ensure_plan(state)):
+        return {"answer": e}
+    t = state["user_message"].lower()
+    st = copy.deepcopy(dict(state))
+    stops = [s for s in st["slots"] if s.get("place")]
+    idx = find_stops(t, state)
+    at = _minutes(t)
+    sign = -1 if re.search(r"earlier|sooner|before", t) else 1
+    if re.search(r"\b(start|begin|leave|head out|get going)\b", t) and not idx:
+        days = sorted({s["day"] for s in stops})
+        first = {d: min(s["target"] for s in stops if s["day"] == d) for d in days}
+        shift = {d: ((at - first[d]) if at is not None else sign * _delta(t)) for d in days}
+        for s in st["slots"]:
+            s["target"] = max(300, min(1380, s["target"] + shift[s["day"]]))
+        what = ("the day now starts at " + fmt_time(min(s["target"] for s in st["slots"] if s["day"] == days[0]))
+                if len(days) == 1 else f"each day now starts {abs(next(iter(shift.values())))} min {'earlier' if sign < 0 else 'later'}")
+    else:
+        if not idx:
+            return {"answer": "Which stop should I move? e.g. *move dinner to 7:30pm* or *move stop 2 an hour later*."}
+        target = stops[idx[0]]
+        new = at if at is not None else target["target"] + sign * _delta(t)
+        new = max(300, min(1380, new))
+        shift = new - target["target"]
+        for s in st["slots"]:  # later stops that day move with it, so nothing overlaps
+            if s["day"] == target["day"] and s["target"] >= target["target"]:
+                s["target"] = max(300, min(1380, s["target"] + shift)) if (s is target or shift > 0) else s["target"]
+        what = f"{target['place']['name']} is now at {fmt_time(new)}"
+    for s in st["slots"]:
+        s["locked"] = True
+    st["trace"] = state.get("trace", [])
+    st = run_pipeline(st, refill=False)
+    out = {k: st[k] for k in ("slots", "budget", "quality", "route", "issues", "booking", "trace")}
+    out["answer"] = f"Done - {what}. Opening hours were checked again.\n\n" + st["answer"]
+    out["_did"] = what
+    return out
+
+
+def h_closer(state, cmd):
+    """'less driving': keep each day's first stop, pick the others close to it."""
+    if (e := ensure_plan(state)):
+        return {"answer": e}
+    st = copy.deepcopy(dict(state))
+    before_km = (state.get("route") or {}).get("km") or 0
+    firsts = {}
+    for s in st["slots"]:
+        if s.get("place") and s["day"] not in firsts and s["kind"] != "lodging":
+            firsts[s["day"]] = s
+    for s in st["slots"]:
+        f = firsts.get(s["day"])
+        if f is None or s is f or s.get("transfer"):
+            s["locked"] = True
+            continue
+        s.update(place=None, locked=False, reason="", alternatives=[], anchor_id=f["place"]["id"])
+    for f in firsts.values():
+        f["locked"] = True
+    st["trace"] = state.get("trace", [])
+    st = run_pipeline(st)
+    after_km = (st.get("route") or {}).get("km") or 0
+    if after_km >= before_km - 0.5:
+        return {"answer": f"Your stops are already about as close together as they can be ({dist(before_km)} of driving in "
+                          "total), so I left the plan as it is. You can remove a stop, or say *what's near stop 1?* to pick "
+                          "something closer yourself.", "_did": "already close"}
+    out = {k: st[k] for k in ("slots", "budget", "quality", "route", "issues", "booking", "trace")}
+    out["answer"] = (f"Less driving: about {dist(after_km)} in total now, down from {dist(before_km)}. "
+                     "I kept each day's first stop and picked the rest close to it.\n\n" + st["answer"])
+    out["_did"] = f"route {before_km:.0f} -> {after_km:.0f} km"
+    return out
+
+
+def h_relax(state, cmd):
+    """'make it more relaxed': one fewer activity on each busy day, so there's more time at each stop."""
+    if (e := ensure_plan(state)):
+        return {"answer": e}
+    st = copy.deepcopy(dict(state))
+    gone = []
+    for d in sorted({s["day"] for s in st["slots"]}):
+        acts = [s for s in st["slots"] if s["day"] == d and s.get("place") and s["kind"] in ("attraction", "nightlife")
+                and not s.get("transfer")]
+        if len(acts) >= 2:
+            drop = min(acts[1:], key=lambda s: (s["place"].get("rating") or 0))
+            gone.append(drop)
+    if not gone:
+        return {"answer": "Your days are already light - one activity plus meals. Say *remove stop 2* if you'd like even "
+                          "less, or *start later* for a slower morning.", "_did": "already relaxed"}
+    ids = {id(s) for s in gone}
+    st["slots"] = [s for s in st["slots"] if id(s) not in ids]
+    for s in st["slots"]:
+        s["locked"] = True
+    st["trace"] = state.get("trace", [])
+    st = run_pipeline(st, refill=False)
+    out = {k: st[k] for k in ("slots", "budget", "quality", "route", "issues", "booking", "trace")}
+    out["answer"] = ("A more relaxed pace: I took out " + ", ".join(s["place"]["name"] for s in gone)
+                     + ", so there's more time at the other stops.\n\n" + st["answer"])
+    out["_did"] = f"removed {len(gone)} activities"
+    return out
+
+
+MORE_RX = re.compile(r"\bmore (hiking|hikes?|trails?|nature|outdoors?|museums?|history|art|galleries|shopping|sightseeing|"
+                     r"scenic views?|views|adventure|parks?|culture|sports?)\b")
+
+
+def h_more(state, cmd):
+    """'more hiking': replace one activity that isn't that with one that is."""
+    if (e := ensure_plan(state)):
+        return {"answer": e}
+    t = state["user_message"].lower()
+    want = MORE_RX.search(t).group(1)
+    words = {"hike": "hiking trail", "hikes": "hiking trail", "hiking": "hiking trail", "trail": "hiking trail",
+             "trails": "hiking trail", "outdoor": "outdoor nature park", "outdoors": "outdoor nature park",
+             "view": "scenic viewpoint", "views": "scenic viewpoint", "scenic view": "scenic viewpoint",
+             "scenic views": "scenic viewpoint", "park": "park nature", "parks": "park nature", "sport": "sports",
+             "museum": "museum", "museums": "museum", "galleries": "art gallery"}
+    query = words.get(want, want)
+    key = query.split()[0]
+    st = copy.deepcopy(dict(state))
+    acts = [s for s in st["slots"] if s.get("place") and s["kind"] == "attraction" and not s.get("transfer")]
+    cand = [s for s in acts if key not in ((s["place"].get("categories") or "") + " " + s["place"]["name"]).lower()]
+    if not cand:
+        return {"answer": f"Every activity in your plan is already {want}. Say *add a {key} after stop 2* to add another one.",
+                "_did": "already"}
+    target = cand[-1]  # the latest one in the day (mornings often hold the main pick)
+    old = target["place"]["name"]
+    for s in st["slots"]:
+        s["locked"] = s is not target
+    target.update(place=None, reason="", alternatives=[], query=f"{query} {target.get('query', '')}"[:200], theme=key)
+    st["request"] = dict(st["request"], interests=list(dict.fromkeys((st["request"].get("interests") or []) + (
+        ["hiking_outdoors"] if key in ("hiking", "outdoor", "park", "scenic") else []))))
+    st["trace"] = state.get("trace", [])
+    st = run_pipeline(st)
+    new = next((s for s in st["slots"] if s["id"] == target["id"]), None)
+    name = new["place"]["name"] if new and new.get("place") else "nothing suitable"
+    out = {k: st[k] for k in ("slots", "budget", "quality", "route", "issues", "booking", "trace", "request")}
+    out["answer"] = f"More {want}: swapped {old} for **{name}**.\n\n" + st["answer"]
+    out["_did"] = f"{old} -> {name}"
+    return out
+
+
+def h_add_hotel(state, cmd):
+    """'add a hotel' / 'we need a place to stay': a hotel for each night of the trip."""
+    if (e := ensure_plan(state)):
+        return {"answer": e}
+    st = copy.deepcopy(dict(state))
+    if any(s["kind"] == "lodging" for s in st["slots"]):
+        return {"answer": "Your plan already has a hotel - say *find a cheaper hotel* or *swap the hotel* to change it.",
+                "_did": "has hotel"}
+    req = dict(st["request"], need_hotel=True)
+    days = max(1, req.get("days", 1))
+    nights = max(1, days - 1)
+    for d in range(1, nights + 1):
+        last = max((s for s in st["slots"] if s["day"] == d), key=lambda s: s["target"], default=None)
+        city = (last or {}).get("place", {}).get("city") or req.get("city")
+        st["slots"].append(dict(id=f"d{d}-hotel", day=d, kind="lodging", label="Hotel" if nights == 1 else f"Hotel, night {d}",
+                                target=max(1260, (last["target"] + last.get("duration", 60) + 30) if last else 1260),
+                                duration=30, query=f"{'family friendly hotel with pool' if req.get('has_kids') else 'hotel'} near {city}",
+                                place=None, alternatives=[], reason="", locked=False))
+    for s in st["slots"]:
+        s["locked"] = s["kind"] != "lodging"
+    st["slots"].sort(key=lambda s: (s["day"], s["target"]))
+    st["request"] = req
+    st["trace"] = state.get("trace", [])
+    st = run_pipeline(st)
+    hotels = [s["place"]["name"] for s in st["slots"] if s["kind"] == "lodging" and s.get("place")]
+    out = {k: st[k] for k in ("slots", "budget", "quality", "route", "issues", "booking", "trace", "request")}
+    out["answer"] = (f"Added a hotel: **{', '.join(dict.fromkeys(hotels)) or 'none found nearby'}** - it's in your budget and "
+                     "on the Checklist with a booking link.\n\n" + st["answer"])
+    out["_did"] = f"hotel: {', '.join(hotels)}"
+    return out
+
+
+def h_no_hotel(state, cmd):
+    return {"answer": "There's no hotel in this plan yet (it's a day trip). Say *add a hotel* and I'll pick one near your "
+                      "last stop, within your budget.", "_did": "no hotel to change"}
+
+
+def h_route_total(state, cmd):
+    if (e := ensure_plan(state)):
+        return {"answer": e}
+    r = state.get("route") or {}
+    mode = {"car": "driving", "rideshare": "by rideshare", "walking": "walking", "transit": "by transit"}.get(r.get("mode") or "car", "driving")
+    stops = filled(state)
+    per_day = {}
+    for s in stops:
+        per_day.setdefault(s["day"], [0, 0.0])
+        per_day[s["day"]][0] += s.get("drive_min") or 0
+        per_day[s["day"]][1] += s.get("drive_km") or 0
+    lines = [f"**About {r.get('minutes', 0)} min {mode} in total** ({dist(r.get('km'))}) across {len(stops)} stops."]
+    if len(per_day) > 1:
+        lines += [f"- Day {d}: about {m} min ({dist(km)})" for d, (m, km) in sorted(per_day.items())]
+    lines.append("Estimates without live traffic. Say *less driving* and I'll pick stops closer together.")
+    return {"answer": "\n".join(lines), "_did": "total travel time"}
+
+
+
 HANDLERS = {"options": h_options, "pick_option": h_pick_option, "compare": h_compare, "alternatives": h_alternatives,
             "use_alt": h_use_alt, "nearby": h_nearby, "add_stop": h_add_stop, "book": h_book, "confirm": h_confirm,
             "cancel_pending": h_cancel_pending, "reservations": h_reservations, "cancel_reservation": h_cancel_reservation, "top": h_top, "mark_booked": h_mark_booked,
             "favorite": h_favorite, "favorites": h_favorites, "unfavorite": h_unfavorite, "feedback": h_feedback,
             "memory": h_memory, "events": h_events, "weather": h_weather, "share": h_share, "budget": h_budget,
             "realloc": h_realloc, "transport": h_transport, "vote": h_vote, "remove": h_remove, "distance": h_distance,
-            "add_event": h_add_event, "lookup": h_lookup, "reviews": h_reviews}
+            "add_event": h_add_event, "lookup": h_lookup, "reviews": h_reviews, "retime": h_retime, "closer": h_closer,
+            "relax": h_relax, "more": h_more, "add_hotel": h_add_hotel, "no_hotel": h_no_hotel, "route_total": h_route_total}
 
 
 def apply_votes(state: dict, choices: dict[str, str]) -> dict:

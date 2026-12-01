@@ -362,6 +362,16 @@ def concierge_node(state: PlannerState) -> dict:
 
 # ---------------------------------------------------------------- Q&A (RAG)
 
+def _day_hours(hours: str | None, question: str) -> tuple[str, str] | None:
+    """('Saturday', '10:30AM–1AM') for the weekday a question names, from Google's 'Monday: ...; Tuesday: ...' text."""
+    day = next((d for d in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+                if re.search(rf"\b{d}s?\b", question)), None)
+    if not day or not hours:
+        return None
+    m = re.search(rf"{day}\s*:\s*([^;|]+)", hours, re.I)
+    return (day.title(), m.group(1).strip()) if m else None
+
+
 def _place_docs(state: PlannerState, q: str):
     """Retrieved place records for one question, and a plain-language answer from them (when GPT-4o isn't used)."""
     cat = get_catalog()
@@ -387,7 +397,10 @@ def _place_docs(state: PlannerState, q: str):
     elsewhere = bool(asked_city and asked_city != req.get("city")
                      and asked_city not in [lg["city"] for lg in req.get("legs") or []])
     center = cat.locate(asked_city) if asked_city else (cat.locate(req.get("city")) if req else None)
-    hits = cat.search(q, center=center, radius_km=40, k=4) if center else cat.search(q, k=4)
+    kind = ("lodging" if re.search(r"\b(stay|hotel|motel|resort|lodging|sleep)\b", ql)
+            else "attraction" if re.search(r"\b(hikes?|hiking|trails?)\b", ql) else None)
+    avoid = ["strenuous"] if re.search(r"\b(easy|easiest|beginner|gentle|flat|short|kids?|family)\b", ql) and kind == "attraction" else None
+    hits = cat.search(q, kind=kind, center=center, radius_km=40, k=4, avoid=avoid) if center else cat.search(q, kind=kind, k=4, avoid=avoid)
     if elsewhere:  # "best hikes near Sedona?" while planning Phoenix: answer about Sedona, not the plan
         ctx = hits
     else:
@@ -405,10 +418,11 @@ def _place_docs(state: PlannerState, q: str):
         if rix is not None and p.get("_idx") is not None:
             d["retrieved_reviews"] = [f"{r['stars']}★ ({r.get('year')}): {snip(r['text'], 280)}"
                                       for r in rix.top_k(q, [int(p["_idx"])], k=2) if r["similarity"] >= 0.2]
+        d.update(good_for_kids=bool(p.get("kids")), good_for_groups=bool(p.get("groups")),
+                 wheelchair_entrance=bool(p.get("wheelchair")), strenuous=bool(p.get("strenuous")))
         if s:  # it's in the traveler's plan: add the schedule facts
             d.update(in_plan_as=s["label"], scheduled_time=s.get("time"), est_cost_pp=s.get("cost_pp"),
-                     drive_min=s.get("drive_min"), good_for_kids=bool(p.get("kids")), good_for_groups=bool(p.get("groups")),
-                     wheelchair_entrance=bool(p.get("wheelchair")))
+                     drive_min=s.get("drive_min"), why_picked=s.get("reason"))
         docs.append(d)
 
     def fallback() -> str:
@@ -425,6 +439,13 @@ def _place_docs(state: PlannerState, q: str):
                       if re.search(rx, ql_)), None)
         flag = {"kids": "good_for_kids", "access": "wheelchair_entrance", "groups": "good_for_groups"}.get(topic)
         in_plan = [d for d in docs if d.get("in_plan_as")]
+        if not in_plan:  # "is Cathedral Rock good for kids?": the place the question names (not just its city)
+            cities = {c.lower() for c in cat.cities}
+            named = [d for d in docs if any(w in ql_ for w in re.findall(r"[a-z']{4,}", d["name"].lower())
+                                             if w not in ("trail", "park", "trailhead", "restaurant", "museum", "grill",
+                                                          "mountains", "mountain", "preserve", "easy", "kids")
+                                             and w not in cities)]
+            in_plan = named[:1] if named and flag else []
         pool = (in_plan or docs)[:4]
         if flag and in_plan:
             yes = [d for d in in_plan if d.get(flag)]
@@ -439,6 +460,12 @@ def _place_docs(state: PlannerState, q: str):
                         "Want me to swap the others for ones that are?")
             else:
                 lead = f"None of these stops are listed as {what}. I can swap them for ones that are, just say the word."
+        elif topic == "hours" and in_plan and _day_hours(in_plan[0].get("hours"), ql_):
+            day, hrs = _day_hours(in_plan[0]["hours"], ql_)
+            lead = (f"No - {in_plan[0]['name']} is listed as closed on {day}." if "closed" in hrs.lower() else
+                    f"Yes - on {day}, {in_plan[0]['name']} is listed as open {hrs}.") + " (Hours are from Google; check before you go.)"
+        elif re.search(r"\bwhy\b", ql_) and in_plan and in_plan[0].get("why_picked"):
+            lead = f"Why {in_plan[0]['name']}: {in_plan[0]['why_picked']}"
         elif in_plan and len(in_plan) > 1:
             lead = "Here's a quick look at your stops:"
         elif in_plan:
@@ -459,6 +486,8 @@ def _place_docs(state: PlannerState, q: str):
                                        ("good_for_groups", "good for groups")) if d.get(k)]
             if nice:
                 sent += f" It's {', '.join(nice[:-1]) + ' and ' + nice[-1] if len(nice) > 1 else nice[0]}."
+            if topic == "kids" and d.get("strenuous"):
+                sent += " Heads-up: it's a strenuous hike, so it suits older kids who hike more than little ones."
             desc = d.get("description") or ""
             if desc and desc.lower() != (d.get("category") or "").lower() and len(desc) > 25:
                 sent += f" {snip(desc, 140).rstrip('.')}."
@@ -479,12 +508,32 @@ def _place_docs(state: PlannerState, q: str):
     return docs, fallback
 
 
+TRAVEL_RX = re.compile(r"\b(arizona|az|eat|food|restaurants?|hike|hikes|hiking|trails?|visit|stay|hotels?|things|place|places|bar|bars|"
+                       r"museums?|parks?|tours?|attractions?|kids?|family|open|cost|price|cheap|weather|drive|trip|travel|go|see|do|"
+                       r"breakfast|lunch|dinner|brunch|coffee|drinks|night|shopping|view|views|sunset|sunrise|canyon|desert|lake|"
+                       r"stop|plan|itinerary|day|weekend|tacos?|pizza|bbq|sushi|steak|wine|beer|spa|golf|zoo|camping|pool)\b")
+
+
+def off_topic(q: str, state) -> bool:
+    """A question with nothing to do with travel in Arizona ("what's the capital of France?")."""
+    from .planner import mentioned_az_city
+    if any(s.get("place") for s in state.get("slots") or []) or mentioned_az_city(q):
+        return False
+    return not TRAVEL_RX.search(q.lower())
+
+
 def qa_node(state: PlannerState) -> dict:
     """Answers every question in the message: general trip questions (how many days, which cities, when to go,
     getting around) from advice.py, questions about places from the retrieved records and reviews (RAG)."""
     from .. import advice
     q = state.get("question") or state["user_message"]
     cat = get_catalog()
+    if off_topic(q, state):
+        answer = ("I'm a trip planner for **Arizona**, so I can't help with that one. Ask me about places to go, eat or "
+                  "stay in Arizona, or tell me about the trip you have in mind.")
+        hist = (state.get("history") or []) + [{"role": "user", "content": state["user_message"]}, {"role": "assistant", "content": answer}]
+        return {"answer": answer, "history": hist[-12:],
+                "trace": state.get("trace", []) + [{"agent": "Q&A", "via": "rules", "did": "not about an Arizona trip"}]}
     subs = advice.split_questions(q)
     parts = [(s, advice.topic(s)) for s in subs]
     general = [(s, k) for s, k in parts if k]
