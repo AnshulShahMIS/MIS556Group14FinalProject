@@ -1814,6 +1814,51 @@ def safe(fn):
 TRIP_TILES = [("#F1C9A8", "#46301F"), ("#D8E6D9", "#233127"), ("#E7DEC6", "#36311F"), ("#F4D9C8", "#3B2B22")]
 
 
+def open_saved_trip(t: dict):
+    """Make a saved trip the current one (the one being planned stays saved in My trips) and go to the Plan page."""
+    if ss.planner.open_trip(t["id"]):
+        ss.chat = [{"role": "assistant", "content": f"Opened your **{t.get('city')}** trip ({t.get('when')}). "
+                                                    "Ask me to change anything."}]
+        ss.votes, ss.changes, ss.changed_ids, ss.unseen, ss.updated_at = {}, [], set(), 0, time.time()
+        ss.pop("day_pick", None)
+        ss["_goto"] = "plan"
+
+
+@st.dialog("Trip", width="large")
+def peek_trip(t: dict):
+    """A saved trip, day by day, without leaving the trip being planned."""
+    st_ = ss.planner.trip_plan(t["id"])
+    party = t.get("party", 2)
+    st.markdown(f"### {md(t.get('city') or 'Trip')}")
+    st.caption(" · ".join(x for x in [t.get("when") or "", f"{t.get('days', 1)} day{'s' if t.get('days', 1) > 1 else ''}",
+                                      f"{party} {'people' if party > 1 else 'person'}",
+                                      f"about ${t['cost_pp']:.0f} per person" if t.get("cost_pp") else ""] if x))
+    stops = [s for s in (st_ or {}).get("slots") or [] if s.get("place")]
+    if not stops:
+        st.info("This trip's plan couldn't be loaded.", icon=I["warn"])
+        return
+    st.caption("Just looking: the trip you're planning stays as it is. To use a place from here, ask in chat, "
+               "e.g. *add Cathedral Rock on day 2*.")
+    for day in sorted({s["day"] for s in stops}):
+        st.markdown(f"**Day {day}**")
+        rows = []
+        for s in (x for x in stops if x["day"] == day):
+            p = s["place"]
+            url = safe_url(p.get("url"))
+            name = f"[{md(p['name'])}]({url})" if url else md(p["name"])
+            cost = f"~${s['cost_pp']:.0f}" if s.get("cost_pp") else "free"
+            rows.append(f"- {(s.get('time') or '').split(' - ')[0]} · **{name}** · {KIND.get(s['kind'], ('Stop',))[0]} "
+                        f"· {md(p.get('city', ''))} · {cost}")
+        st.markdown("\n".join(rows))
+    c = st.columns(2)
+    if c[0].button("Open this trip instead", key=f"peekopen-{t['id']}", use_container_width=True,
+                   help="Make this the current trip (the one you're planning stays saved in My trips)"):
+        open_saved_trip(t)
+        st.rerun()
+    if c[1].button("Back to my trips", key=f"peekclose-{t['id']}", type="primary", use_container_width=True):
+        st.rerun()
+
+
 def page_trips():
     trips = ss.planner.trips
     remembered = bool(ss.planner.account)
@@ -1824,6 +1869,19 @@ def page_trips():
                     "**Sign in** (top right) to keep them for next time."))
     if h[1].button("Plan a new trip", type="primary", use_container_width=True):
         start_new_trip()
+    now = plan_state()
+    cur = next((t for t in trips if t["id"] == ss.planner.trip_id), None)
+    if now or ss.get("chat"):  # always a way back to the trip being planned (including a new one with no plan yet)
+        with st.container(key="tripnow", horizontal=True, vertical_alignment="center"):
+            if cur and now:
+                st.markdown(md(f":material/edit_location_alt: You're planning **{cur.get('city') or 'a trip'}**"
+                               + (f" · {cur.get('when')}" if cur.get("when") else "")))
+            else:
+                st.markdown(md(":material/edit_location_alt: You have a **new trip in progress**"))
+            st.space("stretch")
+            if st.button("Back to planning", key="tripback", type="primary", icon=":material/arrow_back:"):
+                ss["_goto"] = "plan"
+        st.caption("Looking at an old trip for ideas? **Look** shows it without leaving the trip you're planning.")
     if not trips:
         empty_state("No trips yet. Plan one on the Plan page and it shows up here.")
         return
@@ -1846,22 +1904,20 @@ def page_trips():
                         f'<span>{esc(line2)}</span>'
                         + (f'<span class="az-trip-hl">{esc(snip(", ".join(t.get("highlights") or []), 70))}</span>'
                            if t.get("highlights") else "") + "</div>")
-                b = st.columns([2.4, 1], vertical_alignment="center")
+                b = st.columns([2.4, 1] if current else [1.2, 1.2, 1], vertical_alignment="center")
                 if current:
                     if b[0].button("View", key=f"tv-{t['id']}", type="primary", use_container_width=True):
                         ss["_goto"] = "plan"
                     if b[1].button("Share", key=f"ts-{t['id']}", use_container_width=True):
                         share_dialog()
                 else:
-                    if b[0].button("Open", key=f"topen-{t['id']}", use_container_width=True,
+                    if b[0].button("Look", key=f"tlook-{t['id']}", type="primary", use_container_width=True,
+                                   help="See this trip without leaving the one you're planning"):
+                        peek_trip(t)
+                    if b[1].button("Open", key=f"topen-{t['id']}", use_container_width=True,
                                    help="Make this the current trip (your current one stays saved here)"):
-                        if ss.planner.open_trip(t["id"]):
-                            ss.chat = [{"role": "assistant", "content": f"Opened your **{t.get('city')}** trip ({t.get('when')}). "
-                                                                        "Ask me to change anything."}]
-                            ss.votes, ss.changes, ss.changed_ids, ss.unseen, ss.updated_at = {}, [], set(), 0, time.time()
-                            ss.pop("day_pick", None)
-                            ss["_goto"] = "plan"
-                    with b[1].popover("Delete", use_container_width=True):
+                        open_saved_trip(t)
+                    with b[2].popover("Delete", use_container_width=True):
                         st.caption("Delete this trip for good?")
                         if st.button("Yes, delete it", key=f"td-{t['id']}", type="primary"):
                             ss.planner.delete_trip(t["id"])

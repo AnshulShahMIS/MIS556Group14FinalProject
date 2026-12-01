@@ -345,8 +345,8 @@ def concierge_node(state: PlannerState) -> dict:
 
 # ---------------------------------------------------------------- Q&A (RAG)
 
-def qa_node(state: PlannerState) -> dict:
-    q = state.get("question") or state["user_message"]
+def _place_docs(state: PlannerState, q: str):
+    """Retrieved place records for one question, and a plain-language answer from them (when GPT-4o isn't used)."""
     cat = get_catalog()
     filled = [s for s in state.get("slots") or [] if s.get("place")]
     plan = [s["place"] for s in filled]
@@ -459,8 +459,51 @@ def qa_node(state: PlannerState) -> dict:
                 else "\n\nWant me to add one of these to your plan?")
         return lead + "\n\n" + "\n\n".join(out) + tail
 
-    answer, how = text(prompts.QA, f"Question: {q}\n\nRetrieved records:\n{json.dumps(docs, default=str)[:10000]}", fallback)
+    return docs, fallback
+
+
+def qa_node(state: PlannerState) -> dict:
+    """Answers every question in the message: general trip questions (how many days, which cities, when to go,
+    getting around) from advice.py, questions about places from the retrieved records and reviews (RAG)."""
+    from .. import advice
+    q = state.get("question") or state["user_message"]
+    cat = get_catalog()
+    subs = advice.split_questions(q)
+    parts = [(s, advice.topic(s)) for s in subs]
+    general = [(s, k) for s, k in parts if k]
+    several = len(subs) > 1 or bool(general)
+    if several:  # each question gets its own retrieval and answer
+        per = {s: _place_docs(state, s) for s, k in parts if not k}
+    else:
+        per = {q: _place_docs(state, q)}
+    docs = list({d["name"]: d for ds, _ in per.values() for d in ds}.values())
+
+    def answer_all() -> str:
+        if not several:
+            return per[q][1]()
+        if len(parts) == 1:
+            out = [advice.answer(parts[0][0], cat, parts[0][1])]
+        else:
+            out = [f"**{s}**\n\n" + (advice.answer(s, cat, k) if k else per[s][1]()) for s, k in parts]
+        tail = advice.closing(k for _, k in general)
+        return "\n\n".join(out + ([tail] if tail else []))
+
+    if several:
+        ask = ("The traveler asked these questions - answer EVERY one, in order, each under its question in bold:\n"
+               + "\n".join(f"{n}. {s}" for n, s in enumerate(subs, 1)))
+        guide = json.dumps(advice.facts(cat), default=str) if general else ""
+        prompt = (f"Full message: {q}\n\n{ask}\n\n"
+                  + (f"Arizona trip guidance (use it for the general questions; highlights are from the place data):\n{guide}\n\n"
+                     if guide else "")
+                  + f"Retrieved records:\n{json.dumps(docs, default=str)[:9000]}")
+        system = prompts.QA + (" For general trip questions (how long to stay, which cities, when to go, getting around) "
+                               "use the trip guidance given. Never skip a question.")
+    else:
+        prompt, system = f"Question: {q}\n\nRetrieved records:\n{json.dumps(docs, default=str)[:10000]}", prompts.QA
+    answer, how = text(system, prompt, answer_all)
     hist = (state.get("history") or []) + [{"role": "user", "content": state["user_message"]}, {"role": "assistant", "content": answer}]
-    trace = [{"agent": "Q&A", "via": how, "did": f"answered from {len(docs)} retrieved records and "
-                                                            f"{sum(len(d.get('retrieved_reviews') or []) for d in docs)} retrieved reviews"}]
+    did = (f"answered {len(subs)} question{'s' if len(subs) > 1 else ''} ({len(general)} general trip "
+           f"question{'s' if len(general) != 1 else ''}) " if several else "answered ")
+    trace = [{"agent": "Q&A", "via": how, "did": did + f"from {len(docs)} retrieved records and "
+                                                    f"{sum(len(d.get('retrieved_reviews') or []) for d in docs)} retrieved reviews"}]
     return {"answer": answer, "history": hist[-12:], "trace": state.get("trace", []) + trace}
