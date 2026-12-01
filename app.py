@@ -219,15 +219,21 @@ def _early_js() -> str:
             "';t.head.appendChild(s);"
             # keep only the saguaro icon on the tab: ours (built in) or the app's own (served from /media/);
             # Streamlit's default icons are removed whenever they're added or switched in
-            "var ic='" + icon + "';var keep=function(){var ours=null;"
+            # the app's own icon file (a real address inside the app's frame) when it's there: some browsers, e.g. in a
+            # private window, ignore an icon given inline (data:), so the inline copy is only the fallback
+            "var ic0='" + icon + "',ic=ic0;var real=function(){try{var f=t.querySelector('iframe[src*=\"/~/+/\"]');"
+            "var l=f&&f.contentDocument&&f.contentDocument.querySelector('link[rel~=\"icon\"][href*=\"/media/\"]');"
+            "if(l&&l.href)return l.href;}catch(e){}return ic0;};"
+            "var keep=function(){ic=real();var ours=null;"
             "t.querySelectorAll('link[rel~=\"icon\"],link[rel=\"apple-touch-icon\"],link[rel=\"mask-icon\"]')"
-            ".forEach(function(l){var h=l.getAttribute('href')||'';if(h.indexOf('/media/')>=0)return;"
-            "if(l.id==='az-icon'){ours=l;if(h!==ic)l.setAttribute('href',ic);}else{l.parentNode.removeChild(l);}});"
+            ".forEach(function(l){var h=l.getAttribute('href')||'';"
+            "if(l.id==='az-icon'){ours=l;if(l.href!==ic&&h!==ic)l.setAttribute('href',ic);}"
+            "else if(h.indexOf('/media/')<0){l.parentNode.removeChild(l);}});"
             "if(!ours){var n=t.createElement('link');n.id='az-icon';n.rel='icon';n.type='image/png';n.href=ic;"
             "t.head.appendChild(n);}"
             "if(t.title!=='Saguaro'){t.title='Saguaro';}};"
             "keep();new MutationObserver(keep).observe(t.head,{childList:true,subtree:true,attributes:true,"
-            "attributeFilter:['href']});}}catch(e){}")
+            "attributeFilter:['href']});setTimeout(keep,1000);setTimeout(keep,4000);}}catch(e){}")
 
 
 # Light / dark theme. This code runs in the Streamlit app's own page (not in a component frame, whose code stops when
