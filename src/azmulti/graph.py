@@ -385,6 +385,15 @@ class Planner:
             sharelink.revoke(rec.pop("share_token"))
             save_trips(self._aid, self.trips)
 
+    def trip_plan(self, trip_id: str) -> dict | None:
+        """A saved trip's plan, to look at without making it the current trip."""
+        rec = next((t for t in self.trips if t["id"] == trip_id), None)
+        if not rec:
+            return None
+        if rec.get("state") is None:  # saved to the account: load it once (open_trip reuses it)
+            rec["state"] = load_trip_plan(self._aid, trip_id)
+        return rec.get("state") or None
+
     def open_trip(self, trip_id: str) -> bool:
         """Make a saved trip the current plan again (the current one stays saved)."""
         rec = next((t for t in self.trips if t["id"] == trip_id), None)
