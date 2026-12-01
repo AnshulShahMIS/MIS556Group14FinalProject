@@ -128,6 +128,56 @@ h1 { letter-spacing: -0.01em; }
 .az-dark [data-testid="stHeader"] { background: #1C1816; border-bottom-color: #3A322D; }
 .az-dark [data-testid="stStatusWidget"]::before { color: rgba(243, 236, 228, 0.7); }
 .az-dark img[data-testid="stHeaderLogo"] { content: url("%s"); }
+/* Map page: the map fills the screen with the day tabs, legend and route button floating on it; the stops on the right */
+[data-testid="stMainBlockContainer"]:has(.st-key-mapstage) { padding-top: 4.75rem; }
+.st-key-mapstage { position: relative; gap: 0; border-radius: 14px; overflow: hidden; background: #EEE6DC; }
+.st-key-mapstage [data-testid="stElementContainer"]:has([data-testid="stDeckGlJsonChart"]) {
+  height: auto !important; flex: 0 0 auto !important; }
+.st-key-mapstage [data-testid="stFullScreenFrame"], .st-key-mapstage [data-testid="stDeckGlJsonChart"],
+.st-key-mapstage [data-testid="stDeckGlJsonChart"] > div { height: calc(100vh - 9.5rem) !important; min-height: 420px; }
+.st-key-mapnav, .st-key-maplegend, .st-key-maproute { position: absolute !important; z-index: 5; width: auto !important; }
+.st-key-mapnav { left: 20px; top: 18px; right: 20px; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+.st-key-mapnav > div { width: auto !important; flex: 0 0 auto !important; pointer-events: auto; }
+.st-key-mapnav [data-testid="stPageLink"] a { height: 40px; padding: 0 14px; background: #FFFFFF; border: 1px solid #E2D5C8;
+  border-radius: 10px; display: flex; align-items: center; }
+.st-key-mapnav [data-testid="stPageLink"] a p { font-size: 14px; }
+.st-key-mapnav [data-testid="stButtonGroup"] > div { background: #FFFFFF; border: 1px solid #E2D5C8; border-radius: 999px;
+  padding: 4px; gap: 6px; }
+.st-key-mapnav [data-testid="stButtonGroup"] button { border: 0 !important; border-radius: 999px !important; min-height: 32px;
+  padding: 0 12px; background: transparent; }
+.st-key-mapnav [data-testid="stButtonGroup"] button[aria-checked="true"] { background: #B4532A !important; }
+.st-key-mapnav [data-testid="stButtonGroup"] button[aria-checked="true"] * { color: #FFFFFF !important; }
+.st-key-maplegend { left: 20px; bottom: 20px; max-width: calc(100%% - 330px); }
+.az-legend b { font-weight: 400; }
+.az-dark .az-k { color: #E8DED4 !important; }
+.az-legend { background: #FFFFFF; border-radius: 10px; padding: 10px 14px; font-size: 13px; display: flex; gap: 14px;
+  flex-wrap: wrap; box-shadow: 0 1px 3px rgba(42, 36, 32, 0.12); }
+.st-key-maproute { right: 20px; bottom: 20px; }
+.st-key-maproute a { height: 44px; padding: 0 16px; border-radius: 10px; }
+.st-key-maproute a p { font-weight: 600; }
+.st-key-mapside { background: #FFFFFF; border-left: 1px solid #EADFD3; padding: 4px 4px 16px 16px; gap: 10px;
+  max-height: calc(100vh - 9.5rem); overflow-y: auto; flex-wrap: nowrap; }
+.az-side-h { margin: 0 0 4px; padding: 0; font-size: 22px; font-family: Fraunces, Georgia, serif; font-weight: 600; }
+[class*="st-key-mapcard-"] { border: 1px solid #EADFD3; border-radius: 12px; padding: 10px 12px; gap: 6px; flex-shrink: 0; }
+[class*="st-key-mapcard-"] p { font-size: 14px; }
+[class*="st-key-mapcard-"] [data-testid="stCaptionContainer"] p { font-size: 12px; }
+[class*="st-key-mapcard-"] [data-testid="stLinkButton"] a { min-height: 36px; padding: 0 10px; border-color: #E2D5C8; }
+[class*="st-key-mapcard-"] [data-testid="stLinkButton"] a p { font-size: 12px; }
+.az-dark .st-key-mapstage { background: #2A2420; }
+.az-dark .st-key-mapnav [data-testid="stPageLink"] a, .az-dark .st-key-mapnav [data-testid="stButtonGroup"] > div,
+.az-dark .az-legend { background: #221D1A; border-color: #3A322D; }
+.az-dark .st-key-mapnav [data-testid="stButtonGroup"] button[aria-checked="true"] { background: #E07A4B !important; }
+.az-dark .st-key-mapside { background: #1C1816; border-left-color: #3A322D; }
+.az-dark [class*="st-key-mapcard-"], .az-dark [class*="st-key-mapcard-"] [data-testid="stLinkButton"] a { border-color: #3A322D; }
+@media (max-width: 899px) {
+  .st-key-mapstage [data-testid="stFullScreenFrame"], .st-key-mapstage [data-testid="stDeckGlJsonChart"],
+  .st-key-mapstage [data-testid="stDeckGlJsonChart"] > div { height: 62vh !important; min-height: 320px; }
+  .st-key-mapside { max-height: none; border-left: 0; padding-left: 0; }
+  .st-key-mapstage { background: transparent; overflow: visible; }
+  .st-key-mapstage [data-testid="stDeckGlJsonChart"] { border-radius: 14px; overflow: hidden; }
+  .st-key-maplegend, .st-key-maproute { position: static !important; max-width: none; margin-top: 10px; }
+  .st-key-maproute a { width: 100%%; }
+}
 /* Streamlit Cloud's "Fork" / GitHub / share buttons in the app's top bar: not shown to visitors */
 [data-testid="stToolbarActions"] { display: none !important; }
 /* the zero-height helper frames take no space */
@@ -327,8 +377,9 @@ FOLLOW_UPS = ["Make it cheaper", "Swap dinner", "Book dinner", "What's the weath
               "Show budget, balanced and premium options", "Add a coffee stop after stop 1", "What events are on that day?",
               "Make it kid friendly", "Top 5 attractions near here"]
 QUICK = {"Top 5 attractions for me": "Top 5 attractions in Sedona for hiking and photography"}  # example; users type their own
-KIND = {"attraction": ("Activity", [37, 99, 235]), "restaurant": ("Food", [217, 119, 6]), "nightlife": ("Night out", [124, 58, 237]),
-        "lodging": ("Stay", [5, 150, 105])}
+KIND = {"attraction": ("Activity", [29, 78, 137]), "restaurant": ("Food", [180, 95, 6]), "nightlife": ("Night out", [75, 46, 131]),
+        "lodging": ("Stay", [47, 93, 58])}
+MAP_LEGEND = (("Activity", "#1D4E89"), ("Food", "#B45F06"), ("Night out", "#4B2E83"), ("Stay", "#2F5D3A"))
 MODE = {"car": "drive", "rideshare": "ride", "walking": "walk", "transit": "by transit"}
 I = {  # Material icons
     "chat": ":material/chat:", "form": ":material/edit_note:", "itinerary": ":material/event_note:", "map": ":material/map:",
@@ -1635,7 +1686,21 @@ def page_plan():
         trip_panel(st_)
 
 
+def _dashes(path: list, step: float) -> list:
+    """A route line cut into short dashes (deck.gl draws solid lines only): [{"path": [[lon, lat], [lon, lat]]}, ...]."""
+    out = []
+    for (x0, y0), (x1, y1) in zip(path, path[1:]):
+        length = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+        n = max(1, int(length / step))
+        for i in range(0, n, 2):  # dash, gap, dash, ...
+            a, b = i / n, min(1.0, (i + 1) / n)
+            out.append({"path": [[x0 + (x1 - x0) * a, y0 + (y1 - y0) * a], [x0 + (x1 - x0) * b, y0 + (y1 - y0) * b]]})
+    return out
+
+
 def page_map():
+    """Full map: the day's stops as numbered pins on a dashed route, with the day tabs, a legend and the Google Maps
+    route on top of the map, and the stops with their links in a panel on the right."""
     st_ = plan_state()
     if not st_:
         st.header("Map")
@@ -1643,71 +1708,106 @@ def page_map():
         return
     req = st_.get("request") or {}
     stops = [s for s in st_["slots"] if s.get("place")]
-    head = st.columns([5, 1.3])
-    head[0].header(f"Map · {' → '.join(lg['city'] for lg in req.get('legs') or []) or req.get('city', '')}")
-    how = {"car": "driving", "rideshare": "by rideshare", "walking": "walking", "transit": "by transit"}.get(req.get("transport", "car"), "driving")
-    head[0].caption(f"{len(stops)} stops · {dist((st_.get('route') or {}).get('km'))} · "
-                    f"{(st_.get('route') or {}).get('minutes', 0)} min {how} in total")
+    numbered = list(enumerate(stops, 1))
     days = sorted({s["day"] for s in stops})
-    pick_day = None
-    if len(days) > 1:
-        sel = head[1].segmented_control("Day", ["All"] + [f"Day {d}" for d in days], default="All", label_visibility="collapsed")
-        pick_day = None if sel in (None, "All") else int(sel.split()[1])
-    shown = [(n, s) for n, s in enumerate(stops, 1) if pick_day is None or s["day"] == pick_day]
+    mode = req.get("transport", "car")
+    how = {"car": "driving", "rideshare": "by rideshare", "walking": "walking", "transit": "by transit"}.get(mode, "driving")
+    dark = getattr(getattr(st.context, "theme", None), "type", "light") == "dark"
 
-    rows = []
-    for n, s in shown:
-        p = s["place"]
-        label, color = KIND.get(s["kind"], ("Stop", [80, 80, 80]))
-        rows.append({"n": str(n), "name": p["name"], "lat": p["lat"], "lon": p["lon"], "day": s["day"],
-                     "time": (s.get("time") or "").split(" - ")[0], "kind": label, "color": color,
-                     "updated": s["id"] in ss.changed_ids})
-    pts = pd.DataFrame(rows)
-    left, right = st.columns([3, 1.4], gap="medium")
-    with left:
-        span = max(pts.lat.max() - pts.lat.min(), (pts.lon.max() - pts.lon.min()) * 0.8, 0.01)
-        zoom = 13 if span < 0.03 else 12 if span < 0.06 else 11 if span < 0.12 else 10 if span < 0.25 else 9 if span < 0.5 else 8
-        paths = [{"path": [[r.lon, r.lat] for r in pts[pts.day == d].itertuples()]} for d in pts.day.unique()]
-        st.pydeck_chart(pdk.Deck(
-            map_style="light",
-            initial_view_state=pdk.ViewState(latitude=float(pts.lat.mean()), longitude=float(pts.lon.mean()), zoom=zoom),
-            layers=[
-                pdk.Layer("PathLayer", paths, get_path="path", get_color=[60, 60, 60, 140], width_min_pixels=3),
-                pdk.Layer("ScatterplotLayer", pts, get_position="[lon, lat]", get_fill_color="color", get_radius=60,
-                          radius_min_pixels=13, radius_max_pixels=18, stroked=True, get_line_color=[255, 255, 255],
-                          line_width_min_pixels=2, pickable=True),
-                pdk.Layer("TextLayer", pts, get_position="[lon, lat]", get_text="n", get_size=13,
-                          get_color=[255, 255, 255], font_weight=700, get_alignment_baseline="'center'"),
-            ],
-            tooltip={"html": "<b>{n}. {name}</b><br/>{time} · {kind}", "style": {"fontSize": "13px"}}),
-            height=560)
-        st.caption("   ".join(f":{c}-badge[{k}]" for k, c in (("Activity", "blue"), ("Food", "orange"), ("Night out", "violet"), ("Stay", "green"))))
-    with right:
+    left, right = st.columns([2.5, 1], gap="small")
+    with left, st.container(key="mapstage"):
+        with st.container(key="mapnav", horizontal=True, vertical_alignment="center"):
+            st.page_link(plan_page, label="Back to plan", icon=":material/arrow_back:")
+            pick_day = None
+            if len(days) > 1:
+                opts = ["All days"] + [f"Day {d}" for d in days]
+                if ss.get("map_day") not in opts:
+                    ss["map_day"] = opts[1]  # start on day 1
+                sel = st.segmented_control("Day", opts, key="map_day", label_visibility="collapsed")
+                pick_day = None if sel in (None, "All days") else int(sel.split()[1])
+        shown = [(n, s) for n, s in numbered if pick_day is None or s["day"] == pick_day]
+        rows = []
         for n, s in shown:
             p = s["place"]
-            with card():
-                upd = " :blue-badge[Updated]" if s["id"] in ss.changed_ids else ""
-                st.markdown(md(f"**{n}. {p['name']}**{upd}"))
-                st.caption(md(f"{(s.get('time') or '').split(' - ')[0]} · {KIND.get(s['kind'], ('Stop',))[0]} · {p.get('city', '')}"))
-                web = web_links(p, s["kind"])  # official site (live) or a search for it; menu for restaurants and bars
-                site = web.get("Website") or web.get("Find website")
-                b1, b2 = st.columns(2)
-                if safe_url(site):
-                    b1.link_button("Website", safe_url(site), icon=I["web"], use_container_width=True,
-                                   help="Official website" if web.get("Website") else "Finds the official website")
-                if safe_url(web.get("Menu")):
-                    b2.link_button("Menu", safe_url(web["Menu"]), icon=I["menu"], use_container_width=True,
-                                   help="See this restaurant's menu")
-                d = (s.get("booking") or {}).get("links", {}).get("Directions")
-                if safe_url(d):  # beside Website for activities and hotels, on its own row under Website + Menu for food
-                    (st if web.get("Menu") else b2).link_button("Directions", safe_url(d), icon=I["directions"],
-                                                                use_container_width=True)
-                if st.button("Closed for good? Replace it", key=f"mcl{n}", type="tertiary", icon=I["warn"],
-                             help="If this place has shut down, I'll replace it and never recommend it again"):
-                    act(f"stop {n} is permanently closed", f"Replaced stop {n} - it won't be recommended again")
+            label, color = KIND.get(s["kind"], ("Stop", [80, 80, 80]))
+            rows.append({"n": str(n), "name": p["name"], "lat": p["lat"], "lon": p["lon"], "day": s["day"],
+                         "time": (s.get("time") or "").split(" - ")[0], "kind": label, "color": color})
+        pts = pd.DataFrame(rows)
+        span = max(pts.lat.max() - pts.lat.min(), (pts.lon.max() - pts.lon.min()) * 0.8, 0.01)
+        zoom = (13 if span < 0.03 else 12 if span < 0.06 else 11 if span < 0.12 else 10 if span < 0.25 else 9 if span < 0.5
+                else 8 if span < 1.2 else 7)
+        dashes = []
+        for d in pts.day.unique():
+            dashes += _dashes([[r.lon, r.lat] for r in pts[pts.day == d].itertuples()], step=span / 32)
+        st.pydeck_chart(pdk.Deck(
+            map_style="dark" if dark else "light",
+            initial_view_state=pdk.ViewState(latitude=float(pts.lat.mean()), longitude=float(pts.lon.mean()), zoom=zoom),
+            layers=[
+                pdk.Layer("PathLayer", dashes, get_path="path", get_color=[176, 164, 152] if dark else [140, 126, 115],
+                          width_min_pixels=4, width_max_pixels=4, rounded=True),
+                pdk.Layer("ScatterplotLayer", pts, get_position="[lon, lat]", get_fill_color="color", get_radius=60,
+                          radius_min_pixels=17, radius_max_pixels=17, stroked=True, get_line_color=[255, 255, 255], line_width_min_pixels=2,
+                          pickable=True),
+                pdk.Layer("TextLayer", pts, get_position="[lon, lat]", get_text="n", get_size=14,
+                          get_color=[255, 255, 255], font_weight=600, get_alignment_baseline="'center'"),
+            ],
+            tooltip={"html": "<b>{n}. {name}</b><br/>{time} · {kind}", "style": {"fontSize": "13px"}}),
+            height=640)
+        # legend: the day's distance and drive time, and what the colours mean
+        if pick_day is None:
+            km, mins, what = (st_.get("route") or {}).get("km"), (st_.get("route") or {}).get("minutes", 0), "Whole trip"
+        else:
+            legs = [s for i, (_, s) in enumerate(shown) if i > 0]  # drives between the day's stops
+            km = sum(float(s.get("drive_km") or 0) for s in legs)
+            mins, what = sum(int(s.get("drive_min") or 0) for s in legs), f"Day {pick_day}"
+        keys = "".join(f"<span class='az-k' style='color:{c}'><b style='color:{c}'>●</b> {k}</span>" for k, c in MAP_LEGEND)
+        with st.container(key="maplegend"):
+            st.html(f"<div class='az-legend'><span>{esc(what)} · {esc(dist(km))} · {int(mins or 0)} min {esc(how)}</span>"
+                    f"{keys}</div>")
         bk = st_.get("booking") or {}
         if safe_url(bk.get("route_url")):
-            st.link_button("Whole route in Google Maps", safe_url(bk["route_url"]), icon=I["route"], type="primary", use_container_width=True)
+            with st.container(key="maproute"):
+                st.link_button("Open whole route in Google Maps", safe_url(bk["route_url"]), type="primary")
+
+    with right, st.container(key="mapside"):
+        title = " → ".join(lg["city"] for lg in req.get("legs") or []) or req.get("city", "")
+        if pick_day is not None:
+            city = next((s["place"].get("city") for _, s in shown if s["kind"] != "lodging"), "") or title
+            st.html(f"<h3 class='az-side-h'>Day {pick_day} · {esc(city)}</h3>")
+        else:
+            st.html(f"<h3 class='az-side-h'>{esc(title)}</h3>")
+        nights = {}
+        for _, s in numbered:
+            if s["kind"] == "lodging":
+                nights.setdefault(s["place"]["id"], []).append(s["id"])
+        day = None
+        for i, (n, s) in enumerate(shown):
+            p = s["place"]
+            if pick_day is None and s["day"] != day:
+                day = s["day"]
+                st.caption(f"**Day {day}**")
+            first_of_day = i == 0 or shown[i - 1][1]["day"] != s["day"]
+            bits = [(s.get("time") or "").split(" - ")[0], KIND.get(s["kind"], ("Stop",))[0]]
+            if s["kind"] == "lodging":
+                ids = nights.get(p["id"], [])
+                bits.append(f"night {ids.index(s['id']) + 1 if s['id'] in ids else 1} of {len(ids) or 1}")
+            elif not first_of_day and s.get("drive_min"):
+                bits.append(f"{int(s['drive_min'])} min {MODE.get(mode, 'drive')}")
+            with st.container(key=f"mapcard-{n}"):
+                upd = " :blue-badge[Updated]" if s["id"] in ss.changed_ids else ""
+                st.markdown(md(f"**{n} · {p['name']}**{upd}"))
+                st.caption(md(" · ".join(b for b in bits if b)))
+                web = web_links(p, s["kind"])  # official site (live) or a search for it; menu for restaurants and bars
+                site = web.get("Website") or web.get("Find website")
+                d = (s.get("booking") or {}).get("links", {}).get("Directions")
+                with st.container(horizontal=True, gap="small"):
+                    if safe_url(site):
+                        st.link_button("Website", safe_url(site),
+                                       help="Official website" if web.get("Website") else "Finds the official website")
+                    if safe_url(web.get("Menu")):
+                        st.link_button("Menu", safe_url(web["Menu"]), help="See this restaurant's menu")
+                    if safe_url(d):
+                        st.link_button("Directions", safe_url(d))
 
 
 def page_group():
