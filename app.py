@@ -492,12 +492,9 @@ def key_ready() -> bool:
 def need_key_notice():
     """Shown where planning starts when there's no key yet."""
     with st.container(border=True, key="needkey"):
-        c = st.columns([5, 1.6], vertical_alignment="center")
-        c[0].markdown(md(":material/key: **Add your OpenAI API key to start planning.** Saguaro's agents run on GPT-4o "
-                         "with your own key. It's kept only for this browser session and never saved."))
-        if c[1].button("Add API key", key="needkey_btn", type="primary", icon=I["key"], use_container_width=True):
-            ss["_open_key"] = True
-            st.rerun()
+        st.markdown(md(":material/key: **Add your OpenAI API key to start planning** - use the **OpenAI key** button at "
+                       "the top right. Saguaro's agents run on GPT-4o with your own key. It's kept only for this browser "
+                       "session and never saved."))
 
 
 def ask(prompt: str) -> dict | None:
