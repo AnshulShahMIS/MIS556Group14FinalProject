@@ -54,6 +54,7 @@ Paste in TOML format, for example:
 ```toml
 GOOGLE_PLACES_API_KEY = "..."
 TICKETMASTER_API_KEY = "..."
+SEATGEEK_CLIENT_ID = "..."      # optional: live events when there is no Ticketmaster key
 TAVILY_API_KEY = "..."
 TOMTOM_API_KEY = "..."
 AZ_REQUIRE_USER_KEY = "1"

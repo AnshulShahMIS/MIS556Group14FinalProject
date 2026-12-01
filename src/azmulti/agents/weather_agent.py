@@ -81,9 +81,9 @@ def weather_node(state: PlannerState) -> dict:
         evs = EV.events_for(cond["month"], req.get("city"), req.get("interests"))
         live_evs = EV.live_events(lat, lon, cond["date"], req.get("days", 1))
     if live_evs:
-        notes.append("Live events on your date(s) (Ticketmaster): " + "; ".join(
+        notes.append(f"Live events on your date(s) ({live_evs[0].get('source', 'live')}): " + "; ".join(
             f"[{e['name']}]({e['url']}) - {e['note']}" for e in live_evs[:4]) + ". Say *add the <event> to my plan* to fit one in.")
-        trace.append({"agent": "Weather & Events", "via": "api", "did": f"{len(live_evs)} live events from Ticketmaster"})
+        trace.append({"agent": "Weather & Events", "via": "api", "did": f"{len(live_evs)} live events from {live_evs[0].get('source', 'live')}"})
         evs = live_evs + evs
     elif evs:
         top = evs[:3]

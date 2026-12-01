@@ -51,7 +51,7 @@ def _matches_place(ev_place: str, city: str | None) -> bool:
 
 def live_events(lat: float, lon: float, start_date: str, days: int = 1, keyword: str | None = None,
                 radius_mi: int = 30) -> list[dict] | None:
-    """Real events from Ticketmaster for the trip date(s); None when no key / API error."""
+    """Real events (Ticketmaster, or SeatGeek) for the trip date(s); None when no key / API error."""
     from datetime import datetime, timedelta
 
     from . import live

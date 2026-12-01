@@ -944,7 +944,7 @@ def prefs_dialog():
             st.markdown(md(f"- [{f['name']}]({safe_url(f.get('url')) or ''}) · {f['city']}"))
     st.divider()
     st.markdown("**Live information**")
-    on = [n for n, v in live.status().items() if v]
+    on = [n for n, v in live.status().items() if v and n != "Live events"]  # (that one sums up Ticketmaster / SeatGeek)
     st.caption("Weather forecast is live. " + (f"Also live: {', '.join(on)}." if on else
                "Hours, events, web lookups and traffic turn on when the app owner adds their keys (see README)."))
     st.divider()
@@ -1808,15 +1808,15 @@ def events_tab(st_: dict):
     status = LV.status()
     st.markdown("**:material/stadium: Games, concerts & shows**")
     evs = st_.get("events") or []
-    live_on = any(e.get("source") == "Ticketmaster" for e in evs)
+    live_on = any(e.get("source") in ("Ticketmaster", "SeatGeek") for e in evs)
     if not evs:
         st.caption("No events found for your dates.")
     for e in evs[:8]:
         st.markdown(md(f"- **{e['name']}** - {e['note']}" + (f" ([tickets]({safe_url(e.get('url'))}))" if safe_url(e.get("url")) else "")))
     if not live_on:
         st.caption("These are events that usually happen this time of year." + (
-            "" if status.get("Ticketmaster") else " Real games, concerts and shows on your exact dates (with ticket links) "
-            "appear here once a free Ticketmaster key is added to the app."))
+            "" if status.get("Live events") else " Real games, concerts and shows on your exact dates (with ticket links) "
+            "appear here once a free SeatGeek or Ticketmaster key is added to the app."))
     st.markdown("**:material/storefront: Markets on your days**")
     markets = st_.get("markets") or []
     if not markets:

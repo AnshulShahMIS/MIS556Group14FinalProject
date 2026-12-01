@@ -190,7 +190,7 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "use_alt", "which": m.group(3)}
     if has_plan and (re.search(r"\b(add|fit in|include|go to|book)\b.*\b(event|game|concert|show|match|performance)\b", t)
                      or re.search(r"\badd the .+ to (my|the|our) (plan|day|itinerary)", t)) \
-            and any(e.get("source") == "Ticketmaster" for e in state.get("events") or []):
+            and any(e.get("source") in ("Ticketmaster", "SeatGeek") for e in state.get("events") or []):
         return {"cmd": "add_event"}
     if re.search(r"\b(menu|what do they serve|dishes|discounts?|official (web)?site|website|parking|park (at|near|there)|dress code|admission|"
                  r"entry fee|ticket prices?|how much (is|are|does) (it|tickets|admission|entry|parking)|happy hour|dog[- ]friendly|"
@@ -1031,7 +1031,7 @@ def h_events(state, cmd):
                if w in t), None)
     live_evs = EV.live_events(lat, lon, start, ndays, keyword=kw)
     if live_evs:
-        lines = [f"**Live events near {city or 'Phoenix'} {span}** (Ticketmaster, checked just now):"]
+        lines = [f"**Live events near {city or 'Phoenix'} {span}** ({live_evs[0].get('source', 'live')}, checked just now):"]
         lines += [f"- [{e['name']}]({e['url']}) - {e['note']}" for e in live_evs[:10]]
         lines.append("\nSay *add the <event name> to my plan* to fit one into your day.")
         return {"answer": "\n".join(lines), "events": live_evs + (state.get("events") or [])[:0], "_did": f"{len(live_evs)} live events"}
@@ -1047,8 +1047,8 @@ def h_events(state, cmd):
     lines = [f"**Usually happening {where} in {mname}** (recurring events - check official sites for this year's dates):"]
     lines += [f"- **{e['name']}** ({e['where']}) - {e['note']}" for e in evs]
     lines.append("\nWant me to build a plan around one of these?")
-    if not __import__("azmulti.live", fromlist=["status"]).status()["Ticketmaster"]:
-        lines.append("*(Add a free TICKETMASTER_API_KEY to .env for real dates, venues and ticket links.)*")
+    if not __import__("azmulti.live", fromlist=["status"]).status()["Live events"]:
+        lines.append("*(Add a free SEATGEEK_CLIENT_ID or TICKETMASTER_API_KEY to the app for real dates, venues and ticket links.)*")
     return {"answer": "\n".join(lines), "_did": f"{len(evs)} events in {mname}"}
 
 
@@ -1057,10 +1057,10 @@ def h_add_event(state, cmd):
     if (e := ensure_plan(state)):
         return {"answer": e}
     t = state["user_message"].lower()
-    evs = [e for e in state.get("events") or [] if e.get("source") == "Ticketmaster"]
+    evs = [e for e in state.get("events") or [] if e.get("source") in ("Ticketmaster", "SeatGeek")]
     if not evs:
         return {"answer": "I don't have live events for this plan yet. Ask *what events are on that day?* first "
-                          "(needs a TICKETMASTER_API_KEY in .env)."}
+                          "(needs a free SeatGeek or Ticketmaster key in the app settings)."}
     def score(e):  # noqa: E306
         words = {w for w in re.findall(r"[a-z0-9]+", (e["name"] or "").lower()) if len(w) > 2}
         return len(words & set(re.findall(r"[a-z0-9]+", t)))
@@ -1070,7 +1070,14 @@ def h_add_event(state, cmd):
     if not best.get("time") or not best.get("lat"):
         return {"answer": f"{best['name']} has no confirmed time/venue location yet, so I can't schedule it. [Details]({best['url']})"}
     cat = get_catalog()
-    venue = cat.search(best.get("venue") or best["name"], center=(best["lat"], best["lon"]), radius_km=1.5, k=1)
+    # the venue in the place data: a name match nearby, else the stadium / arena right at the event's location (venues
+    # get renamed - Footprint Center is "Phoenix Suns Arena" in the 2021 data), never just any place on the block
+    near = cat.search(best.get("venue") or best["name"], center=(best["lat"], best["lon"]), radius_km=1.5, k=12)
+    vwords = {w for w in re.findall(r"[a-z0-9]+", (best.get("venue") or "").lower()) if len(w) > 3 and w not in ("center", "theatre", "theater", "arena", "stadium")}
+    named = [c for c in near if vwords & set(re.findall(r"[a-z0-9]+", c["name"].lower()))]
+    arenas = sorted([c for c in near if c.get("event_venue") and haversine_km(best["lat"], best["lon"], c["lat"], c["lon"]) <= 0.6],
+                    key=lambda c: haversine_km(best["lat"], best["lon"], c["lat"], c["lon"]))
+    venue = named[:1] or arenas[:1]
     hh, mm = map(int, best["time"][:5].split(":"))
     start = hh * 60 + mm
     st = copy.deepcopy(dict(state))
@@ -1083,7 +1090,7 @@ def h_add_event(state, cmd):
     new = dict(id=f"d{day}-event{len(st['slots'])}", day=day, kind="attraction", label=f"Event: {best['name'][:40]}",
                target=start - 15, duration=165, query=best["name"], place=dict(place, cost_pp=best.get("price_min") or place.get("cost_pp") or 40,
                                                                                  event_venue=True),
-               alternatives=[], reason=f"Live event from Ticketmaster: {best['note']}.", locked=True, event=best)
+               alternatives=[], reason=f"Live event from {best.get('source', 'Ticketmaster')}: {best['note']}.", locked=True, event=best)
     # drop stops that overlap the event window
     keep = []
     for s in st["slots"]:

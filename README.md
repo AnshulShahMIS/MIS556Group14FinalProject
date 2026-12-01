@@ -162,6 +162,7 @@ feature uses the offline workbook data. **Preferences → Live information** sho
 |---|---|---|---|
 | `GOOGLE_PLACES_API_KEY` | **Live Info agent**: current hours, open/closed (closed places are replaced automatically), price level, website, phone, parking, "takes reservations" for every chosen stop | console.cloud.google.com → enable **Places API (New)** → Credentials → API key (billing account required) | Monthly free usage, then pay per call; ~5 calls per plan, cached 24 h |
 | `TICKETMASTER_API_KEY` | Real concerts, games and shows on your date; *add the Suns game to my plan* | developer.ticketmaster.com → My Apps → Consumer Key | Free (5,000 calls/day) |
+| `SEATGEEK_CLIENT_ID` | The same live games, concerts and shows from SeatGeek, used when there's no Ticketmaster key; *add the Suns game to my plan* | seatgeek.com/account/develop → create an app → Client ID | Free |
 | `TAVILY_API_KEY` | Web lookups with sources: menus, discounts, parking, admission, *summarize their website* | tavily.com → API key | Free tier (1,000 searches/month) |
 | `TOMTOM_API_KEY` | Drive times with live/predicted traffic and delay per leg | developer.tomtom.com → My API keys | Free tier (2,500 calls/day) |
 

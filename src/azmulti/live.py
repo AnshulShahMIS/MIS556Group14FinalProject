@@ -4,6 +4,7 @@ and returns None on any error so the agents fall back to the workbook data.
   GOOGLE_PLACES_API_KEY  Google Places API (New): current hours, open/closed status, price level,
                          website, phone, parking options, "takes reservations"
   TICKETMASTER_API_KEY   Ticketmaster Discovery API v2: real concerts, games and shows by date + place
+  SEATGEEK_CLIENT_ID     SeatGeek Platform API: the same (games, concerts, shows), used when there's no Ticketmaster key
   TAVILY_API_KEY         Tavily web search: menus, discounts, official-site summaries (with sources)
   TOMTOM_API_KEY         TomTom Routing API: drive times with live / predicted traffic
 
@@ -43,6 +44,8 @@ def _key(name: str) -> str | None:
 
 def status() -> dict[str, bool]:
     return {"Google Places": bool(_key("GOOGLE_PLACES_API_KEY")), "Ticketmaster": bool(_key("TICKETMASTER_API_KEY")),
+            "SeatGeek": bool(_key("SEATGEEK_CLIENT_ID")),
+            "Live events": bool(_key("TICKETMASTER_API_KEY") or _key("SEATGEEK_CLIENT_ID")),
             "Web search (Tavily)": bool(_key("TAVILY_API_KEY")), "Traffic (TomTom)": bool(_key("TOMTOM_API_KEY"))}
 
 
@@ -155,9 +158,10 @@ def place_details(name: str, address: str | None, lat: float, lon: float) -> dic
 # ------------------------------------------------------------------ Ticketmaster
 def events(lat: float, lon: float, start: datetime, end: datetime, radius_mi: int = 30, keyword: str | None = None,
            size: int = 12) -> list[dict] | None:
+    """Real games, concerts and shows near a place between two times: Ticketmaster, else SeatGeek. None = no key."""
     key = _key("TICKETMASTER_API_KEY")
     if not key:
-        return None
+        return seatgeek_events(lat, lon, start, end, radius_mi, keyword, size)
     q = {"apikey": key, "latlong": f"{lat:.4f},{lon:.4f}", "radius": radius_mi, "unit": "miles", "size": size,
          "sort": "date,asc", "startDateTime": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
          "endDateTime": end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
@@ -181,6 +185,42 @@ def events(lat: float, lon: float, start: datetime, end: datetime, radius_mi: in
                         "source": "Ticketmaster", "checked": checked_now()})
         return out
     return _safe("events", json.dumps({k: v for k, v in q.items() if k != "apikey"}, sort_keys=True), fetch)
+
+
+def seatgeek_events(lat: float, lon: float, start: datetime, end: datetime, radius_mi: int = 30,
+                    keyword: str | None = None, size: int = 12) -> list[dict] | None:
+    """SeatGeek Platform API (free client id): events near a place between two local times, same shape as events()."""
+    cid = _key("SEATGEEK_CLIENT_ID")
+    if not cid:
+        return None
+    q = {"client_id": cid, "lat": f"{lat:.4f}", "lon": f"{lon:.4f}", "range": f"{radius_mi}mi", "per_page": size,
+         "sort": "datetime_local.asc", "datetime_local.gte": start.strftime("%Y-%m-%dT%H:%M:%S"),
+         "datetime_local.lte": end.strftime("%Y-%m-%dT%H:%M:%S")}
+    if keyword:
+        q["q"] = keyword
+
+    def fetch():
+        return parse_seatgeek(http_json("https://api.seatgeek.com/2/events?" + urllib.parse.urlencode(q)))
+    return _safe("events", "seatgeek " + json.dumps({k: v for k, v in q.items() if k != "client_id"}, sort_keys=True), fetch)
+
+
+def parse_seatgeek(res: dict) -> list[dict]:
+    out = []
+    for e in res.get("events") or []:
+        v = e.get("venue") or {}
+        loc = v.get("location") or {}
+        when = e.get("datetime_local") or ""
+        stats = e.get("stats") or {}
+        tax = (e.get("taxonomies") or [{}])[0].get("name") or e.get("type") or ""
+        out.append({"name": (e.get("title") or e.get("short_title") or "")[:150], "url": safe_url(e.get("url")),
+                    "date": when[:10] or None, "time": None if e.get("time_tbd") or e.get("datetime_tbd") else (when[11:19] or None),
+                    "venue": v.get("name"), "city": v.get("city"),
+                    "lat": float(loc.get("lat") or 0) or None, "lon": float(loc.get("lon") or 0) or None,
+                    "price_min": stats.get("lowest_price"), "price_max": stats.get("highest_price"),
+                    "segment": "Sports" if "sport" in tax.lower() or e.get("type") in ("nba", "nfl", "mlb", "nhl", "wnba", "ncaa_football",
+                                                                                     "ncaa_basketball", "mls") else tax.replace("_", " ").title(),
+                    "genre": (e.get("type") or "").replace("_", " ").upper(), "source": "SeatGeek", "checked": checked_now()})
+    return out
 
 
 # ------------------------------------------------------------------ Tavily web search

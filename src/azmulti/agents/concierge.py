@@ -337,8 +337,9 @@ def template_answer(state: PlannerState) -> str:
         live_srcs.append(f"live Google Places check ({checked[0]})")
     if any(s.get("traffic") for s in pay["stops"]):
         live_srcs.append("TomTom traffic")
-    if any(e.get("source") == "Ticketmaster" for e in state.get("events") or []):
-        live_srcs.append("Ticketmaster events")
+    src = next((e["source"] for e in state.get("events") or [] if e.get("source") in ("Ticketmaster", "SeatGeek")), None)
+    if src:
+        live_srcs.append(f"{src} events")
     lines += ["", "**Good to know**"] + [f"- {n}" for n in notes] + [
         "- Sources: Google Maps listings (2021 snapshot) and TripAdvisor rankings/review summaries gathered Nov 2026"
         + (f"; {', '.join(live_srcs)}" if live_srcs else "") + ". "
