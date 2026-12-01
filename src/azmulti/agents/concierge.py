@@ -1,9 +1,11 @@
-"""BOOKING agent, CONCIERGE (writer) agent and Q&A agent.
+"""CONCIERGE agent and Q&A agent.
 
-- Booking never books anything: it prepares official links, flags where a reservation or
-  ticket is advisable and builds a calendar (.ics) file. Purchases need the traveler's approval.
-- Concierge writes the final answer from the itinerary + retrieved evidence (Method 3: RAG,
-  grounded in the workbook's descriptions, amenities and TripAdvisor review summaries).
+- Concierge turns the checked plan into what the traveler gets, in two steps:
+  1. prepare_bookings: official reservation / ticket / hotel links pre-filled with the date, time and party, flags
+     where booking ahead is advisable, and the calendar (.ics) file. It never books anything: purchases need the
+     traveler's approval.
+  2. the write-up: the final answer from the itinerary + retrieved evidence (Method 3: RAG, grounded in the
+     workbook's descriptions, amenities and TripAdvisor review summaries).
 - Q&A answers follow-up questions with retrieval over the plan and the catalog.
 """
 from __future__ import annotations
@@ -114,7 +116,8 @@ def reservation_links(kind: str, name: str, city: str, day: datetime, time_min: 
             "Google (Reserve a table)": f"https://www.google.com/maps/search/?api=1&query={q}"}
 
 
-def booking_node(state: PlannerState) -> dict:
+def prepare_bookings(state: PlannerState) -> dict:
+    """The Concierge's first step: booking links, booking-ahead flags and the calendar file (nothing is booked)."""
     req = state["request"]
     slots = [dict(s) for s in state["slots"]]
     weekend = req.get("weekday") in (4, 5)
@@ -172,7 +175,7 @@ def booking_node(state: PlannerState) -> dict:
         n_flag += bool(advice)
         s["booking"] = {"links": links, "advice": " ".join(advice) or None, "requires_approval": True}
     ics = build_ics(slots, req.get("weekday"), state.get("conditions"))
-    trace = {"agent": "Booking", "via": "rules", "did": f"links for {sum(1 for s in slots if s.get('place'))} stops, {n_flag} reservation/ticket flag(s), calendar file ready (nothing booked)"}
+    trace = {"agent": "Concierge", "via": "rules", "did": f"booking links for {sum(1 for s in slots if s.get('place'))} stops, {n_flag} reservation/ticket flag(s), calendar file ready (nothing booked)"}
     return {"slots": slots, "booking": {"ics": ics, "route_url": (state.get("route") or {}).get("maps_url")},
             "trace": state.get("trace", []) + [trace]}
 
@@ -375,6 +378,13 @@ def trip_summary(state: PlannerState) -> dict:
 
 
 def concierge_node(state: PlannerState) -> dict:
+    """CONCIERGE agent: prepares the booking links and calendar file, then writes the plan up for the traveler."""
+    prepared = prepare_bookings(state)
+    return {**prepared, **write_up({**state, **prepared})}
+
+
+def write_up(state: PlannerState) -> dict:
+    """The Concierge's second step: the answer the traveler reads."""
     stops = [s for s in state.get("slots") or [] if s.get("place")]
     days = (state.get("request") or {}).get("days", 1)
     if days > 1 or len(stops) > 8:

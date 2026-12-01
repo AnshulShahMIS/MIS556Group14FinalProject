@@ -57,7 +57,9 @@ def test_full_plan(brief_run):
     assert out["quality"]["total"] >= 70
     assert "BEGIN:VCALENDAR" in out["booking"]["ics"]
     agents = {t["agent"] for t in out["trace"]}
-    assert {"Planner", "Attraction", "Dining & Nightlife", "Route", "Budget", "Critic", "Booking", "Concierge"} <= agents
+    assert {"Planner", "Attraction", "Dining & Nightlife", "Route", "Budget", "Critic", "Concierge"} <= agents and "Booking" not in agents
+    concierge = [t["did"] for t in out["trace"] if t["agent"] == "Concierge"]
+    assert any("booking links" in d for d in concierge) and any("itinerary" in d for d in concierge)  # both steps
 
 
 def test_revision_keeps_other_stops_and_is_not_pricier(brief_run):

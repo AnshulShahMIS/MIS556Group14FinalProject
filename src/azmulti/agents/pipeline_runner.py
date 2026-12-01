@@ -3,7 +3,7 @@ swap to an alternative, apply group votes, change transport...). Same order as t
 from __future__ import annotations
 
 from ..config import MAX_REPLANS
-from .concierge import booking_node, concierge_node
+from .concierge import concierge_node, prepare_bookings
 from .critic import critic_node, repair_node
 from .live_agent import live_node
 from .logistics import budget_node, route_node
@@ -26,7 +26,5 @@ def run_pipeline(state: dict, write: bool = True, refill: bool = True) -> dict:
         st.update(repair_node(st))
         for node in (attraction_node, dining_node, lodging_node, live_node, route_node, rental_node, budget_node):
             st.update(node(st))
-    st.update(booking_node(st))
-    if write:
-        st.update(concierge_node(st))
+    st.update(concierge_node(st) if write else prepare_bookings(st))  # the Concierge (links + write-up)
     return st

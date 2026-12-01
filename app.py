@@ -915,7 +915,7 @@ def confirm_dialog():
 def prefs_dialog():
     st.markdown("**Chat**")
     shown = st.toggle("Show agent steps in chat", value=bool(ss.get("show_agent_steps")), key="pref_agent_steps",
-                      help="Adds 'How the agents worked on this' under each reply: which of the 13 agents did what. "
+                      help="Adds 'How the agents worked on this' under each reply: which of the 12 agents did what. "
                            "The same steps are always in the 'How it was planned' tab under your plan.")
     if shown != bool(ss.get("show_agent_steps")):
         ss["show_agent_steps"] = shown
@@ -950,8 +950,8 @@ def prefs_dialog():
     st.divider()
     st.markdown("**About**")
     st.caption("Saguaro is a team of AI agents (MIS 556, Group 14): Planner, Weather & Events, Attraction, Dining & Nightlife, "
-               "Lodging, Live Info, Route, Car Rental, Budget, a Critic that scores and fixes the plan, Booking, a Concierge that "
-               "writes it up, and Q&A. "
+               "Lodging, Live Info, Route, Car Rental, Budget, a Critic that scores and fixes the plan, a Concierge that prepares "
+               "the booking links and writes the plan up, and Q&A. "
                f"Data: {len(get_catalog().df):,} Arizona places from Google Maps (2021) and TripAdvisor (2026). Your OpenAI key stays in this "
                "session only; trip details are sent only to the live services above.")
 

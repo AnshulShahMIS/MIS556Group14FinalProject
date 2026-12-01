@@ -1,6 +1,6 @@
 """Method 4 - agentic workflow & state orchestration (LangGraph).
 
-    planner ─┬─ new_plan / revise ─> weather & events ─> attraction ─> dining ─> live info ─> route ─> car rental ─> budget ─> critic ─┬─> booking ─> concierge ─> END
+    planner ─┬─ new_plan / revise ─> weather & events ─> attraction ─> dining ─> lodging ─> live info ─> route ─> car rental ─> budget ─> critic ─┬─> concierge ─> END
              │                                               ^                                             │
              │                                               └──────────── repair (≤ 2 replans) <──────────┘
              ├─ tools (options, compare, nearby, book+approve, favorites, feedback, memory, events,
@@ -19,7 +19,7 @@ import uuid
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from .agents.concierge import booking_node, concierge_node, qa_node
+from .agents.concierge import concierge_node, qa_node
 from .agents.critic import critic_node, repair_node, route_after_critic
 from .agents.live_agent import live_node
 from .agents.logistics import budget_node, route_node
@@ -50,7 +50,6 @@ def build_graph(checkpointer=None):
     g.add_node("budget_agent", budget_node)
     g.add_node("critic", critic_node)
     g.add_node("repair", repair_node)
-    g.add_node("booking_agent", booking_node)
     g.add_node("concierge", concierge_node)
     g.add_node("qa", qa_node)
 
@@ -66,9 +65,8 @@ def build_graph(checkpointer=None):
     g.add_edge("route_agent", "rental_agent")
     g.add_edge("rental_agent", "budget_agent")
     g.add_edge("budget_agent", "critic")
-    g.add_conditional_edges("critic", route_after_critic, {"repair": "repair", "booking": "booking_agent"})
+    g.add_conditional_edges("critic", route_after_critic, {"repair": "repair", "booking": "concierge"})
     g.add_edge("repair", "attraction_agent")
-    g.add_edge("booking_agent", "concierge")
     g.add_edge("concierge", END)
     g.add_edge("qa", END)
     return g.compile(checkpointer=checkpointer or MemorySaver())

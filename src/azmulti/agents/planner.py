@@ -614,8 +614,9 @@ def chat_reply(text: str, has_plan: bool) -> str:
     elif re.search(r"help|what can (you|u|ya) do|how does (this|it) work|who (are|r) (you|u)|what are you|who (made|built|created)", t):
         lead = (intro + "\n\nHere's how it works: a Planner agent reads your request, a Weather & Events agent checks the forecast, "
                 "sunrise/sunset and local events, Attraction and Dining agents search 21,762 places, a Route agent schedules them, "
-                "a Budget agent prices them, a Critic scores and fixes the plan, and a Booking agent prepares links (nothing is booked "
-                "without your OK). Built by MIS 556 Group 14.\n\nAfter a plan you can ask for budget/balanced/premium options, compare "
+                "a Lodging agent picks hotels, a Car Rental agent sorts out a car, a Budget agent prices everything, a Critic scores and "
+                "fixes the plan, and a Concierge prepares the booking links (nothing is booked without your OK) and writes it all up; "
+                "a Q&A agent answers questions. Built by MIS 556 Group 14.\n\nAfter a plan you can ask for budget/balanced/premium options, compare "
                 "places, find things nearby, add or remove stops, book with approval, vote as a group, or save favorites.")
     else:
         lead = "I'm not sure that's a trip request. I can only help with planning outings in Arizona."

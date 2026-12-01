@@ -20,7 +20,7 @@ methods from our midterm milestone.
 | What | Where |
 |---|---|
 | The web app (all pages) | [`app.py`](app.py) |
-| The 13 agents and the LangGraph workflow | [`src/azmulti/graph.py`](src/azmulti/graph.py), [`src/azmulti/agents/`](src/azmulti/agents) |
+| The 12 agents and the LangGraph workflow | [`src/azmulti/graph.py`](src/azmulti/graph.py), [`src/azmulti/agents/`](src/azmulti/agents) |
 | Method 1 - MiniLM embeddings | [`src/azmulti/embeddings.py`](src/azmulti/embeddings.py), [`src/azmulti/catalog.py`](src/azmulti/catalog.py) |
 | Method 2 - GPT-4o prompts and personas | [`src/azmulti/prompts.py`](src/azmulti/prompts.py), [`src/azmulti/state.py`](src/azmulti/state.py) |
 | Method 3 - RAG over real reviews | [`src/azmulti/reviews_index.py`](src/azmulti/reviews_index.py), [`src/azmulti/agents/concierge.py`](src/azmulti/agents/concierge.py) |
@@ -35,7 +35,7 @@ methods from our midterm milestone.
 ## The agents
 
 ```
- user ──> PLANNER ──┬─ new plan / edit / revise ──> WEATHER & EVENTS ──> ATTRACTION ──> DINING & NIGHTLIFE ──> LIVE INFO ──> ROUTE ──> CAR RENTAL ──> BUDGET ──> CRITIC ─┬─> BOOKING ──> CONCIERGE ──> answer
+ user ──> PLANNER ──┬─ new plan / edit / revise ──> WEATHER & EVENTS ──> ATTRACTION ──> DINING & NIGHTLIFE ──> LODGING ──> LIVE INFO ──> ROUTE ──> CAR RENTAL ──> BUDGET ──> CRITIC ─┬─> CONCIERGE ──> answer
  (GPT-4o            │                                                       ^                                                              │
   structured        │                                                       └──────────────── repair (≤ 2 replans) <──────────────────────┘
   output +          ├─ tools ──> CONCIERGE TOOLS (options, compare, nearby, add/remove, book+approve, favorites, memory, vote, ...) ──> answer
@@ -55,8 +55,8 @@ methods from our midterm milestone.
 | **Route** (`agents/logistics.py`) | Orders the stops, estimates drive times and swaps activities when that saves driving. Checks the 2021 opening hours at the actual arrival time. | 4 (tool) |
 | **Budget** | Cost per person: restaurant price level, or a category estimate when the price is missing (82% of places). Adds the per-person driving cost and flags overspend. | 4 (tool) |
 | **Critic** (`agents/critic.py`) | Scores the itinerary out of 100 (budget fit, preference fit, efficiency, feasibility). Sends closed or over-budget stops back to the specialists, at most twice. | 4 (agentic loop) |
-| **Booking** (`agents/concierge.py`) | Prepares Google Maps, directions and TripAdvisor links, plus reservation pages pre-filled with your date, time and party (OpenTable, Resy for restaurants; Booking.com, Expedia, Google Hotels for hotels) and flags where a reservation or ticket is advisable. Builds an `.ics` calendar file. It **never books**; that needs the traveler's approval. | 4 |
-| **Concierge** | Writes the final answer, grounded in each place's description, amenities and TripAdvisor review summaries ("travelers love / complaints / tip"). | 2, 3 (RAG) |
+| **Lodging** (`agents/specialists.py`) | Picks a hotel near where each day ends, within the hotel budget, and keeps it for every night in that city; offers other hotels from the place data to switch to (Bookings tab, *show me hotel options*). | 1, 3 |
+| **Concierge** (`agents/concierge.py`) | Turns the checked plan into what the traveler gets. **1 - prepares the bookings:** Google Maps, directions and website / menu links, reservation pages pre-filled with your date, time and party (OpenTable, Resy for restaurants; Booking.com, Expedia, Google Hotels for hotels), flags where booking ahead is advisable, and the `.ics` calendar file. It **never books**; that needs the traveler's approval. **2 - writes the plan up:** a short GPT-4o introduction, then the itinerary day by day, grounded in each place's description, amenities and TripAdvisor review summaries ("travelers love / complaints / tip"). | 2, 3 (RAG), 4 |
 | **Q&A** | Answers follow-up questions by retrieving the plan's places and similar places, then answering only from those records. | 3 (RAG) |
 
 The full list of features from the project-ideas PDF, with status and example phrases, is in **[FEATURES.md](FEATURES.md)**.
