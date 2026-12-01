@@ -33,6 +33,9 @@ class TripRequest(BaseModel):
     interests: list[str] = Field(default_factory=list, description=f"subset of {THEME_NAMES}")
     activity_text: str = Field("", description="free-text description of activities wanted, for semantic search")
     cuisines: list[str] = Field(default_factory=list, description="e.g. mexican, italian, sushi -> japanese")
+    food_budget: Optional[float] = Field(None, description="food budget, $ per person per day")
+    hotel_budget: Optional[float] = Field(None, description="hotel budget, $ per room per night")
+    activity_budget: Optional[float] = Field(None, description="activities budget, $ per person per day")
     meal_cuisines: dict = Field(default_factory=dict, description="food asked for a specific meal, e.g. {'lunch': 'mexican'}")
     same_day_cities: list[str] = Field(default_factory=list,
                                        description="several nearby cities visited within the same day(s), in order")

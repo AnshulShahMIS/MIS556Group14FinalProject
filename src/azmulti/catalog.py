@@ -222,7 +222,7 @@ class Catalog:
                 if open_ok is False:
                     continue  # closed during the planned visit
             rec = self.record(i)
-            rec.update(similarity=round(float(sims[i]), 3), score=round(float(scores[i]) - (0.03 if open_ok is None and open_at else 0), 3),
+            rec.update(similarity=round(float(sims[i]), 3), score=round(float(scores[i]) - (0.12 if open_ok is None and open_at else 0), 3),  # no hours listed: only if nothing better
                        distance_km=round(float(dist[i]), 1) if center else None, open_ok=open_ok,
                        review_match=round(float(revs[i]), 3))
             if rix is not None:  # ground the pick in the real review that best matches the request

@@ -18,8 +18,14 @@ def test_pdf_has_the_trip():
     data = itinerary_pdf(st, "tester", checklist.build(st))
     assert data[:5] == b"%PDF-" and len(data) > 3000
     import zlib, re  # noqa: E401
-    text = b"".join(zlib.decompress(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S)
+    def inflate(m):
+        try:
+            return zlib.decompressobj().decompress(m)  # tolerant of a stream the regex cut short
+        except zlib.error:
+            return b""
+    text = b"".join(inflate(m) for m in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S)
                     if m[:1] == b"x").decode("latin-1")
+    assert "Website" in text and "Menu" in text  # each stop's links
     for word in ("Tucson", "Day 3", "Rental car", "Before you go", "Total per person"):
         assert word in text, word
     first = next(s for s in st["slots"] if s.get("place"))["place"]["name"]

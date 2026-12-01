@@ -209,7 +209,16 @@ def parse_request_rules(text: str) -> TripRequest:
     if m:
         r.min_age = int(m.group(1))
 
-    m = re.search(r"\$\s?(\d[\d,]*)", t) or re.search(r"(\d[\d,]*)\s?(?:dollars|bucks|usd)", t)
+    # budgets by category: "food budget $40", "$150 a night for the hotel", "$30 a day for activities"
+    t_general = t
+    for field, words in (("food_budget", r"food|meals?|dining|eating"), ("hotel_budget", r"hotels?|lodging|rooms?|stay"),
+                         ("activity_budget", r"activit(?:y|ies)|things to do|attractions?|entertainment")):
+        mb = (re.search(rf"\b(?:{words})\s+budget\s*(?:of|:|is|=)?\s*\$\s?(\d[\d,]*)[^,;]*", t)
+              or re.search(rf"\$\s?(\d[\d,]*)\s*(?:a|per|/)?\s*(?:day|night|person)?[^,;$]{{0,25}}?\b(?:for|on)\s+(?:the\s+)?(?:{words})\b[^,;]*", t))
+        if mb:
+            setattr(r, field, float(mb.group(1).replace(",", "")))
+            t_general = t_general.replace(mb.group(0), " ")
+    m = re.search(r"\$\s?(\d[\d,]*)", t_general) or re.search(r"(\d[\d,]*)\s?(?:dollars|bucks|usd)", t_general)
     if m:
         amt = float(m.group(1).replace(",", ""))
         if re.search(r"per person|each|a head|pp\b|/person|per head", t):
@@ -268,6 +277,8 @@ def parse_request_rules(text: str) -> TripRequest:
         m = re.search(r"(?:until|till|til|back by|done by|end by)\s+(\d{1,2})\s*(am|pm)", t)
         if m:
             r.end_time = to_min(m.group(1), m.group(2), "pm")
+    if re.search(r"\b(?:to|until|till|til|by|-)\s*(?:midnight|12\s*am)\b", t):
+        r.end_time = 1439
     if re.search(r"\b(right now|open now|open right now|go now|leaving now)\b", t):
         r.weekday = now.weekday()
         r.start_time = max(r.start_time, (now.hour * 60 + now.minute + 29) // 30 * 30)
@@ -826,6 +837,12 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
             add(day, "attraction", label, a1_start, a1_dur,
                 f"{r.activity_text} {first.replace('_', ' ')}{occasion} {vibe}", early_ok=early, theme=first,
                 avoid_strenuous=r.has_kids, primary=bool(r.interests) and day == 1)
+        a1_end = a1_start + a1_dur
+        if (r.want_activities and not evening_plan and not (bfast and early) and S < 600
+                and a1_end + 30 + 90 <= 735 and E >= 840):
+            add(day, "attraction", "Late-morning activity", (a1_end + 30 + 14) // 15 * 15, min(120, 735 - (a1_end + 30)),
+                f"{r.activity_text} {interest(a_i + 1).replace('_', ' ')}{occasion} {vibe}", theme=interest(a_i + 1),
+                soft_theme=True, avoid_strenuous=True, **({"indoor_only": True} if hot else {}))
         if bfast and early and a1_start + a1_dur + 20 + 60 <= 735:
             add(day, "restaurant", "Breakfast", (a1_start + a1_dur + 20 + 14) // 15 * 15, 60, bf_q,
                 meal="breakfast", early_ok=True, **bf_kw)
@@ -838,9 +855,9 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         dinner_at = 1110
         if not r.want_activities:
             pass
-        elif S <= 870 and E >= 1020:
+        elif S <= 870 and E - 870 >= 90:
             one_interest = len(set(interests)) == 1
-            add(day, "attraction", "Afternoon activity", 870, 120,
+            add(day, "attraction", "Afternoon activity", 870, min(120, E - 870),
                 f"{r.activity_text if not one_interest else ''} {second.replace('_', ' ')}{occasion} {vibe}", theme=second,
                 indoor_only=hot or attr_extra.get("indoor_only", False), avoid_strenuous=True,
                 **({"soft_theme": True} if one_interest else {}))
@@ -855,7 +872,12 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
             add(day, "restaurant", "Dinner", dinner_at, 90,
                 f"dinner {dinner_cuisine or ''} {'romantic upscale' if r.occasion else ''} {r.atmosphere or ''} {vibe}",
                 meal="dinner", cuisine=dinner_cuisine)
-        if E >= 1290:
+        if E > 1320 and r.want_activities and not adults_only_ok and not (r.needs_specified and not r.want_activities) \
+                and E - 1215 >= 90:
+            add(day, "attraction", "Evening activity", 1215, 90,
+                f"evening night activity show live music stargazing night market {vibe}", avoid_strenuous=True,
+                soft_theme=True, **({"indoor_only": True} if attr_extra.get("indoor_only") else {}))
+        elif E >= 1290:
             if adults_only_ok:
                 add(day, "nightlife", "Night out", 1245, 120, f"bar nightlife cocktails live music {occasion} {vibe}")
             elif ((r.occasion or r.has_kids) and not r.needs_specified) or r.want_dessert:

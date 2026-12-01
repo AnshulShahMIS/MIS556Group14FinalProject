@@ -209,6 +209,26 @@ def slot_cost(s: dict, req: dict | None = None) -> float:
     return round(c, 2)
 
 
+def _by_category(req: dict, slots: list[dict], food: float, activities: float, party: int) -> list[dict]:
+    """Food / hotel / activities against the traveler's own budget for each (when they gave one)."""
+    days = max(1, int(req.get("days") or 1))
+    out = []
+    if req.get("food_budget"):
+        out.append({"category": "Food", "spent": round(food / days, 2), "budget": float(req["food_budget"]),
+                    "unit": "per person a day"})
+    if req.get("activity_budget") is not None:
+        out.append({"category": "Activities", "spent": round(activities / days, 2), "budget": float(req["activity_budget"]),
+                    "unit": "per person a day"})
+    if req.get("hotel_budget"):
+        rooms = [float((s.get("place") or {}).get("cost_pp") or 0) for s in slots if s["kind"] == "lodging" and s.get("place")]
+        if rooms:
+            out.append({"category": "Hotel", "spent": round(max(rooms), 2), "budget": float(req["hotel_budget"]),
+                        "unit": "a room per night"})
+    for c in out:
+        c["status"] = "within" if c["spent"] <= c["budget"] * 1.05 else "over"
+    return out
+
+
 def budget_node(state: PlannerState) -> dict:
     req = state["request"]
     slots = [dict(s) for s in state["slots"]]
@@ -262,7 +282,8 @@ def budget_node(state: PlannerState) -> dict:
          "transport_mode": mode, "rental_pp": rental, "total_pp": total, "extras_pp": extras, "group_total": round(total * party, 2),
          "party_size": party, "budget_pp": budget, "status": status,
          "remaining_pp": round(budget - total, 2) if budget else None,
-         "free_stops": [l["place"] for l in lines if l["per_person"] == 0]}
+         "free_stops": [l["place"] for l in lines if l["per_person"] == 0],
+         "by_category": _by_category(req, slots, food, activities, party)}
     issues = list(state.get("issues", []))
     if budget and total - budget > tolerance:
         over = total - budget

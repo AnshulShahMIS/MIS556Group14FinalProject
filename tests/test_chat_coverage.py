@@ -342,3 +342,52 @@ def test_explore_must_sees_and_local_favorites():
     local = EX.local_favorites("Sedona", "attraction", 8)
     assert local and not set(r["name"] for r in local) & set(must)
     assert all(r["rating"] >= 4.6 for r in local)
+
+
+# ---------------------------------------------------------------- opening hours, day times, category budgets
+
+def test_no_stop_is_planned_while_closed():
+    from datetime import date, timedelta
+
+    from azmulti import hours as H
+    from azmulti.catalog import get_catalog
+    cat = get_catalog()
+    by_id = {pid: i for i, pid in enumerate(cat.df["id"])}
+    for msg in ("3 days in Phoenix starting 2027-03-12 for 2, museums and tacos",  # day 3 is a Sunday
+                "Saturday in Sedona from 6am to 2pm, hiking and breakfast",
+                "Thursday in Phoenix 10am to 10pm for 2, art, coffee, dinner and a bar"):
+        p = Planner()
+        p.ask(msg)
+        st = p.state()
+        d0 = date.fromisoformat(st["conditions"]["date"])
+        for s in stops(p):
+            i = by_id.get(s["place"]["id"])
+            if s["kind"] == "lodging" or i is None or bool(cat.df.at[i, "event_venue"]):
+                continue
+            wd = (d0 + timedelta(days=s["day"] - 1)).weekday()
+            assert H.open_for(cat.schedule(i), wd, s["start"], s["end"] - s["start"]) is not False, (msg, s["place"]["name"])
+
+
+def test_day_start_and_end_times():
+    r = parse_request_rules("trip in Phoenix on Saturday, December 12, for 2 people, from 11am to midnight")
+    assert (r.start_time, r.end_time) == (660, 1439)
+    p = Planner()
+    p.ask("Saturday in Tucson for 2, from 7am to 4pm, hiking")
+    s = stops(p)
+    assert s[0]["target"] == 420 and max(x["end"] for x in s) <= 960 and len(s) >= 4  # no 3-hour gap, ends by 4
+    p = Planner()
+    p.ask("Saturday in Phoenix for 4 people with 2 kids, from 11am to 11pm, museums")
+    assert any(x["label"] == "Evening activity" for x in stops(p))  # a later evening without bars
+
+
+def test_budgets_by_category():
+    r = parse_request_rules("3 days in Phoenix for 2, $120 per person, food budget $40, hotel budget $120, activities budget $20")
+    assert (r.budget_per_person, r.food_budget, r.hotel_budget, r.activity_budget) == (120, 40, 120, 20)
+    p = Planner()
+    p.ask("3 days in Phoenix starting 2027-03-12 for 2, museums, food budget $40, hotel budget $120, activities budget $20")
+    cats = {c["category"]: c for c in p.state()["budget"]["by_category"]}
+    assert set(cats) == {"Food", "Activities", "Hotel"} and all(c["status"] == "within" for c in cats.values())
+    p = Planner()
+    p.ask("Saturday in Tucson for 2, $25 a day for food and $0 for activities")
+    assert all(s.get("place") for s in p.state()["slots"])  # a tight budget still fills every meal
+    assert all((s.get("cost_pp") or 0) == 0 for s in stops(p) if s["kind"] == "attraction")

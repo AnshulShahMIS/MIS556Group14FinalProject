@@ -60,6 +60,13 @@ def _max_cost(slot: dict, req: dict) -> float | None:
         return slot["max_cost"]
     kind = slot["kind"]
     cap = TIER_CAP[req.get("tier", "balanced")][kind]
+    if kind == "lodging" and req.get("hotel_budget"):  # $ per room per night, like the place data
+        return float(req["hotel_budget"])
+    if kind in ("restaurant", "nightlife") and req.get("food_budget"):  # $ per person per day, shared across the meals
+        share = {"breakfast": 0.22, "lunch": 0.3, "dinner": 0.45, "dessert": 0.12}.get(slot.get("meal") or "", 0.3)
+        return max(12.0, round(float(req["food_budget"]) * share * 1.15, 2))  # (the cheapest meals in the data are ~$10-12)
+    if kind == "attraction" and req.get("activity_budget") is not None:  # $ per person per day, about two activities
+        return round(float(req["activity_budget"]) * 0.6, 2)
     if kind == "lodging":  # hotels are priced per room-night; the Budget agent converts to per person
         return cap
     if req.get("budget_per_person"):
@@ -155,7 +162,9 @@ def fill_slot(slot: dict, slots: list[dict], i: int, req: dict, used: set[str], 
     themes = [slot["theme"]] if slot.get("theme") and kind == "attraction" and not slot.get("soft_theme") else None
     cuisines = [slot["cuisine"]] if slot.get("cuisine") else None
     meal_flag = {"breakfast": "serves_breakfast", "lunch": "serves_lunch", "dinner": "serves_dinner"}.get(slot.get("meal"))
-    open_at = (req["weekday"], slot["target"], slot["duration"]) if req.get("weekday") is not None and kind != "lodging" else None
+    # open for the whole visit on THAT day of the trip (day 3 of a Friday trip is a Sunday), with 30 min to spare in
+    # case driving pushes the visit a little later
+    open_at = (((req["weekday"] + slot["day"] - 1) % 7), slot["target"], slot["duration"] + 30)         if req.get("weekday") is not None and kind != "lodging" else None
     exclude = used | set(slot.get("exclude", []))
     # Stay close: 10 km around neighbouring stops, 15 km around the city centre for the first
     # stop of the day; the ladder below widens only if nothing matches.
@@ -170,6 +179,10 @@ def fill_slot(slot: dict, slots: list[dict], i: int, req: dict, used: set[str], 
     # the traveler asked for ("cheaper") is never dropped - at worst we stay in the same tier.
     cost = _max_cost(slot, req)
     hard_cost = slot.get("max_cost")
+    category_budget = (req.get("hotel_budget") if kind == "lodging" else req.get("food_budget") if kind in ("restaurant", "nightlife")
+                       else req.get("activity_budget") if kind == "attraction" else None)
+    if hard_cost is None and category_budget is not None:
+        hard_cost = cost  # a budget the traveler set for this category is a limit, not a hint
     near = dict(center=anchor, radius_km=radius)
     keep = [r for r in require if r in ("wheelchair", "halal")]
     # The per-stop share of the budget is a soft guide; the tier cap (or an explicit "cheaper") is firmer.
@@ -189,6 +202,10 @@ def fill_slot(slot: dict, slots: list[dict], i: int, req: dict, used: set[str], 
     else:
         ladder.append(("cost", dict(themes=None, cuisines=cuisines, require=[], avoid=avoid, max_cost=hard_cost, center=center, radius_km=80)))
     ladder.append(("everything", dict(themes=None, cuisines=None, require=[], avoid=[], max_cost=hard_cost if not slot.get("cost_ceiling_fallback") else slot["cost_ceiling_fallback"], center=center, radius_km=120)))
+    if category_budget is not None and kind != "attraction":
+        # nothing at all within the category budget: the cheapest nearby choice beats an empty stop (reported as relaxed)
+        ladder.append((f"your {'hotel' if kind == 'lodging' else 'food'} budget",
+                       dict(themes=None, cuisines=None, require=[], avoid=avoid, max_cost=None, center=center, radius_km=30)))
     if slot.get("meal") == "dessert":
         ladder = ladder[:5]  # an optional treat is not worth a long drive
     relaxed: list[str] = []

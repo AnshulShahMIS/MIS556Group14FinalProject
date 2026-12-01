@@ -365,6 +365,8 @@ CITIES = ["Phoenix", "Scottsdale", "Tempe", "Mesa", "Tucson", "Sedona", "Flagsta
 INTERESTS = {"Hiking & outdoors": "hiking and outdoors", "Museums & history": "museums and history", "Art": "art galleries",
              "Animals & zoos": "zoo and animals", "Fun & games": "fun activities", "Shopping": "shopping", "Sports": "sports",
              "Tours & adventure": "tours and adventure", "Breweries & wineries": "breweries and wineries", "Scenic views": "scenic views"}
+DAY_STARTS = ["6 AM", "7 AM", "8 AM", "9 AM", "10 AM", "11 AM", "12 PM", "1 PM", "2 PM", "3 PM", "4 PM", "5 PM"]
+DAY_ENDS = ["12 PM", "2 PM", "4 PM", "6 PM", "8 PM", "9 PM", "10 PM", "11 PM", "Midnight"]
 BREAKFASTS = ["No preference", "Cafe & coffee", "Diner", "Bakery & pastries", "Pancakes & brunch", "Mexican", "Healthy"]
 BREAKFASTS_SAID = {"Cafe & coffee": "a cafe", "Diner": "a diner", "Bakery & pastries": "a bakery", "Pancakes & brunch": "pancakes",
                    "Mexican": "mexican food", "Healthy": "something healthy"}
@@ -584,9 +586,14 @@ def auto_sync():
 
 
 def compose_request(city, day: tuple, length, adults, kids, budget, interests, food, extras, transport,
-                    breakfast: str = "No preference", lunch: str = "No preference", same_day: bool = False) -> str:
+                    breakfast: str = "No preference", lunch: str = "No preference", same_day: bool = False,
+                    day_start: str = "9 AM", day_end: str = "10 PM", food_budget=None, hotel_budget=None,
+                    activity_budget=None) -> str:
     """Turn the quick-plan form into a sentence the Planner agent understands."""
     when = {"Full day": "", "Morning": "half day morning", "Afternoon": "afternoon", "Evening": "evening"}[length]
+    custom_times = (day_start, day_end) != ("9 AM", "10 PM")
+    if custom_times:  # picked times win over Morning / Afternoon / Evening
+        when = ""
     start, end = day
     cities = list(city) if isinstance(city, (list, tuple)) else [city]
     if same_day and len(cities) > 1:  # several nearby cities within each day
@@ -595,8 +602,16 @@ def compose_request(city, day: tuple, length, adults, kids, budget, interests, f
         where = " then ".join(cities)  # several cities: a road trip, one city a day
     parts = [f"{when} trip in {where} {dates_text(start, end)}".strip()]
     parts.append(f"for {adults + kids} people" + (f" with {kids} kids" if kids else ""))
+    if custom_times:
+        parts.append(f"from {day_start.lower().replace(' ', '')} to {'midnight' if day_end == 'Midnight' else day_end.lower().replace(' ', '')}")
     if budget:
         parts.append(f"${budget} per person")
+    if food_budget is not None:
+        parts.append(f"food budget ${int(food_budget)} per person a day")
+    if hotel_budget is not None:
+        parts.append(f"hotel budget ${int(hotel_budget)} a night")
+    if activity_budget is not None:
+        parts.append(f"activities budget ${int(activity_budget)} per person a day")
     if interests:
         parts.append("we like " + ", ".join(INTERESTS[i] for i in interests))
     if breakfast and breakfast != "No preference":
@@ -1255,9 +1270,17 @@ def start_view():
             c2 = st.columns(3, vertical_alignment="bottom")
             adults = c2[0].number_input("Adults", 1, 20, 2, step=1)
             kids = c2[1].number_input("Kids", 0, 10, 0, step=1)
-            budget = c2[2].number_input("Budget each ($)", 0, 1000, 100, step=10, help="0 means no budget")
+            budget = c2[2].number_input("Budget each, whole trip ($)", 0, 10000, 100, step=10,
+                                        help="Per person for the whole trip (0 means no budget). For a budget per day for "
+                                             "food, the hotel or activities, see More options below.")
             with st.expander("More options: interests, food, getting around"):
                 length = st.segmented_control("Each day", ["Full day", "Morning", "Afternoon", "Evening"], default="Full day")
+                tt = st.columns(2)
+                day_start = tt[0].selectbox("Start the day at", DAY_STARTS, index=DAY_STARTS.index("9 AM"),
+                                            help="When the first stop starts each day (overrides Morning / Afternoon / Evening)")
+                day_end = tt[1].selectbox("Finish by", DAY_ENDS, index=DAY_ENDS.index("10 PM"),
+                                          help="When the last stop ends - later evenings get a night out (21+) or an "
+                                               "evening activity after dinner")
                 interests = st.pills("Interests", list(INTERESTS), selection_mode="multi")
                 o = st.columns(3)
                 breakfast = o[0].selectbox("Breakfast", BREAKFASTS)
@@ -1266,6 +1289,13 @@ def start_view():
                 transport = st.segmented_control("Getting around", ["Car", "Rental car", "Rideshare", "Walking", "Transit"],
                                                  default="Car")
                 extras = st.pills("Extras", list(EXTRAS), selection_mode="multi")
+                st.markdown("**Budget by category** (optional - leave blank to use only the budget per person above)")
+                bc = st.columns(3)
+                food_budget = bc[0].number_input("Food ($ per person a day)", 0, 500, value=None, step=5, placeholder="Any",
+                                                 help="Shared across breakfast, lunch and dinner")
+                hotel_budget = bc[1].number_input("Hotel ($ a room per night)", 0, 2000, value=None, step=10, placeholder="Any")
+                activity_budget = bc[2].number_input("Activities ($ per person a day)", 0, 1000, value=None, step=5,
+                                                     placeholder="Any", help="0 means free activities only")
             if st.form_submit_button("Plan my trip", icon=":material/search:", type="primary", use_container_width=True):
                 if not city:
                     st.error("Pick at least one city.", icon=I["warn"])
@@ -1276,7 +1306,9 @@ def start_view():
                 else:
                     ss["_plan_next"] = compose_request(city, rng, length or "Full day", int(adults), int(kids), int(budget),
                                                        interests or [], food, extras or [], transport or "Car",
-                                                       breakfast=breakfast, lunch=lunch, same_day=same_day)
+                                                       breakfast=breakfast, lunch=lunch, same_day=same_day,
+                                                       day_start=day_start, day_end=day_end, food_budget=food_budget,
+                                                       hotel_budget=hotel_budget, activity_budget=activity_budget)
                     st.rerun()
         pick = st.pills("Ideas", [t for t, _ in EXAMPLES] + list(QUICK), key="ideas", label_visibility="collapsed")
         if pick:
@@ -1775,6 +1807,10 @@ def trip_details(st_: dict, req: dict, b: dict, stops: list, day_txt: str):
                         f"tax and tip about ${b['extras_pp']:.0f} per person extra")
             if b.get("budget_pp"):
                 st.progress(min(1.0, b["total_pp"] / b["budget_pp"]), text=f"{b['total_pp'] / b['budget_pp']:.0%} of your ${b['budget_pp']:.0f} budget")
+            for c in b.get("by_category") or []:  # the traveler's budgets for food / hotel / activities
+                frac = c["spent"] / c["budget"] if c["budget"] else (0.0 if c["spent"] == 0 else 1.0)
+                over = " - over budget" if c["status"] == "over" else ""
+                st.progress(min(1.0, frac), text=f"{c['category']}: ${c['spent']:.0f} of your ${c['budget']:.0f} {c['unit']}{over}")
             lines = pd.DataFrame(b["lines"]).rename(columns={"stop": "Stop", "place": "Place", "per_person": "$ per person",
                                                             "basis": "Based on", "cheaper_option": "Cheaper option", "category": "Type"})
             st.dataframe(lines, hide_index=True, use_container_width=True)
