@@ -70,7 +70,8 @@ def find_stops(text: str, state) -> list[int]:
     for w in ("coffee", "ice cream", "snack"):
         if w in t:
             hits += [k for k, s in enumerate(stops) if w in s["label"].lower()]
-    if re.search(r"\b(hike|museum|activity|attraction)\b", t):
+    if re.search(r"\b(hike|museum|activity|attraction)\b", t) and not (
+            hits and re.search(r"\b(activity|attraction)\b", t) and not re.search(r"\b(hike|museum)\b", t)):
         word = re.search(r"\b(hike|museum|activity|attraction)\b", t).group(1)
         hits += [k for k, s in enumerate(stops) if s["kind"] == "attraction"
                  and (word in ("activity", "attraction") or word in (s["place"].get("categories") or "").lower()
@@ -121,11 +122,18 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "reviews"}
     if re.search(r"\bcompare\b|\bvs\.?\b|\bversus\b|which (one )?is better", t):
         return {"cmd": "compare"}
-    if has_plan and re.search(r"\b(remove|delete|get rid of|take out|cut out|no need for|drop|skip|don'?t need)\b", t) \
-            and find_stops(t, state) and not re.search(r"\bhotel\b", t):
-        return {"cmd": "remove"}
-    if has_plan and not re.search(r"\bdates?\b|\d{4}-\d\d|\b(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d|\bdays?\b", t) \
-            and ((re.search(r"\b(move|push|shift|bump|change|make)\b.*\b(later|earlier|sooner|to \d|at \d)", t) and find_stops(t, state))
+    removing = re.search(r"\b(remove|delete|get rid of|take out|cut out|cut|no need for|drop|skip|don'?t need|ditch|lose)\b", t) \
+        or re.match(r"^no (breakfast|brunch|lunch|dinner|dessert|night out|drinks|bar|nightlife)\b", t)
+    if has_plan and removing and not re.search(r"\bhotel\b|\bcar\b|\brental\b", t):
+        if find_stops(t, state):
+            return {"cmd": "remove"}
+        m = re.search(r"\b(breakfast|brunch|lunch|dinner|dessert|night out|drinks|bar|nightlife)\b", t)
+        if m:
+            return {"cmd": "not_in_plan", "what": m.group(1)}
+    if has_plan and not re.search(r"\bdates?\b|\d{4}-\d\d|\b(jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d|\b\d+ days?\b", t) \
+            and ((re.search(r"\b(move|push|shift|bump|change|make|have|eat|do|put|reschedule)\b.*\b(later|earlier|sooner|back|forward|to \d|at \d|for \d)", t)
+                  and find_stops(t, state))
+                 or (re.search(r"\b(breakfast|brunch|lunch|dinner|dessert)\b.*\bat \d", t) and find_stops(t, state))
                      or re.search(r"\b(start|begin|leave|head out|get going)\b.*\b(earlier|later|at \d|by \d|around \d)", t)
                      or re.search(r"^(earlier|later) (start|please)", t)):
         return {"cmd": "retime"}
@@ -133,7 +141,8 @@ def detect_command(text: str, state) -> dict | None:
                               r"(stops|places) (closer|nearer)|minimi[sz]e (driving|travel)|shorter drives?", t):
         return {"cmd": "closer"}
     if has_plan and re.search(r"(more )?(relaxed|relaxing|chill|laid[- ]back|slower|easier) (pace|day|trip|plan|schedule)|"
-                              r"\b(more relaxed|less rushed|less busy|less packed|too (busy|packed|rushed|much))\b|slow (it )?down", t):
+                              r"\b(more relaxed|less rushed|less busy|less packed|too (busy|packed|rushed|much))\b|slow (it )?down|"
+                              r"(fewer|less|not as many) (stops|things|activities|places)", t):
         return {"cmd": "relax"}
     if has_plan and MORE_RX.search(t):
         return {"cmd": "more"}
@@ -203,12 +212,13 @@ def detect_command(text: str, state) -> dict | None:
     if re.search(r"\b(events?|festivals?|concerts?|what'?s (happening|on|going on)|things happening|games?|spring training|season)\b", t) \
             and not re.search(r"\bplan\b", t):
         return {"cmd": "events"}
-    if (re.search(r"\b(weather|forecast|temperature|how hot|how cold|rain|sunset|sunrise|sun sets?|sun rises?|heat)\b", t)
-            or re.search(r"\b(is it|will it be|is it going to be|how) (too )?(hot|cold|warm|chilly|rainy)\b", t)) and ("?" in t or re.search(r"what|when|how|is it", t)):
+    if not re.search(r"\b(where|place|spot|spots|watch|view|viewpoint|best)\b.*\b(sunset|sunrise)\b", t) and (
+            re.search(r"\b(weather|forecast|temperature|how hot|how cold|rain|sunset|sunrise|sun sets?|sun rises?|heat)\b", t)
+            or re.search(r"\b(is it|will it be|is it going to be|how) (too )?(hot|cold|warm|chilly|rainy)\b", t)) and ("?" in t or re.search(r"what|when|how|is it|will it", t)):
         return {"cmd": "weather"}
     if re.search(r"\b(share|send (it|this)|export|download|link to the plan|calendar|ics)\b", t):
         return {"cmd": "share"}
-    if re.search(r"(spend|put|allocate) (more|less|extra)|(more|less) (money|budget) (on|for)|splurge on|cheap(er)? on", t) and has_plan:
+    if re.search(r"(spend|put|allocate) (more|less|extra) (money )?(on|for)|(more|less) (money|budget) (on|for)|splurge on|cheap(er)? on", t) and has_plan:
         return {"cmd": "realloc"}
     if re.search(r"how much|total cost|what('?s| is| will) (the |it )?cost|budget breakdown|split (the )?(bill|cost)|per person cost|cost breakdown", t) and has_plan:
         return {"cmd": "budget"}
@@ -1300,10 +1310,16 @@ def h_reviews(state, cmd):
 # ------------------------------------------------------------------ timing, pace, driving, hotel
 
 def _minutes(text: str) -> int | None:
-    """'7pm', '7:30 pm', '19:00' -> minutes after midnight."""
+    """'7pm', '7:30 pm', '19:00', 'dinner at 7' -> minutes after midnight."""
     m = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)", text) or re.search(r"\b(\d{1,2}):(\d{2})\b()", text)
     if not m:
-        return None
+        b = re.search(r"\b(?:at|to|for|around|by) (\d{1,2})\b(?!\s*(?:min|hour|hr|day|people|\$))", text)
+        if not b or not 1 <= int(b.group(1)) <= 12:
+            return None
+        h = int(b.group(1))
+        if not re.search(r"breakfast|brunch|start|begin|leave|morning", text) and h < 12 and (h <= 10 or "dinner" in text):
+            h += 12  # "dinner at 7", "lunch at 1"
+        return h * 60
     h, mi, ap = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").replace(".", "")
     if ap == "pm" and h < 12:
         h += 12
@@ -1331,7 +1347,7 @@ def h_retime(state, cmd):
     stops = [s for s in st["slots"] if s.get("place")]
     idx = find_stops(t, state)
     at = _minutes(t)
-    sign = -1 if re.search(r"earlier|sooner|before", t) else 1
+    sign = -1 if re.search(r"earlier|sooner|before|forward", t) else 1
     if re.search(r"\b(start|begin|leave|head out|get going)\b", t) and not idx:
         days = sorted({s["day"] for s in stops})
         first = {d: min(s["target"] for s in stops if s["day"] == d) for d in days}
@@ -1448,7 +1464,13 @@ def h_more(state, cmd):
     old = target["place"]["name"]
     for s in st["slots"]:
         s["locked"] = s is not target
-    target.update(place=None, reason="", alternatives=[], query=f"{query} {target.get('query', '')}"[:200], theme=key)
+    theme = {"hiking": "outdoors", "outdoor": "outdoors", "park": "outdoors", "scenic": "outdoors", "nature": "outdoors",
+             "museum": "history_culture", "history": "history_culture", "culture": "history_culture", "art": "arts",
+             "shopping": "shopping", "sports": "sports_nightlife", "adventure": "tours_adventure"}.get(key)
+    target.update(place=None, reason="", alternatives=[], query=f"{query} {target.get('query', '')}"[:200],
+                  exclude=list(set(target.get("exclude", [])) | {s["place"]["id"] for s in st["slots"] if s.get("place")}))
+    if theme:
+        target.update(theme=theme, soft_theme=False)
     st["request"] = dict(st["request"], interests=list(dict.fromkeys((st["request"].get("interests") or []) + (
         ["hiking_outdoors"] if key in ("hiking", "outdoor", "park", "scenic") else []))))
     st["trace"] = state.get("trace", [])
@@ -1493,6 +1515,12 @@ def h_add_hotel(state, cmd):
     return out
 
 
+def h_not_in_plan(state, cmd):
+    what = cmd.get("what", "that")
+    return {"answer": f"There's no {what} in your plan, so there's nothing to take out. Anything else you'd like to change?",
+            "_did": f"no {what} in plan"}
+
+
 def h_no_hotel(state, cmd):
     return {"answer": "There's no hotel in this plan yet (it's a day trip). Say *add a hotel* and I'll pick one near your "
                       "last stop, within your budget.", "_did": "no hotel to change"}
@@ -1524,7 +1552,7 @@ HANDLERS = {"options": h_options, "pick_option": h_pick_option, "compare": h_com
             "memory": h_memory, "events": h_events, "weather": h_weather, "share": h_share, "budget": h_budget,
             "realloc": h_realloc, "transport": h_transport, "vote": h_vote, "remove": h_remove, "distance": h_distance,
             "add_event": h_add_event, "lookup": h_lookup, "reviews": h_reviews, "retime": h_retime, "closer": h_closer,
-            "relax": h_relax, "more": h_more, "add_hotel": h_add_hotel, "no_hotel": h_no_hotel, "route_total": h_route_total}
+            "relax": h_relax, "more": h_more, "add_hotel": h_add_hotel, "no_hotel": h_no_hotel, "not_in_plan": h_not_in_plan, "route_total": h_route_total}
 
 
 def apply_votes(state: dict, choices: dict[str, str]) -> dict:

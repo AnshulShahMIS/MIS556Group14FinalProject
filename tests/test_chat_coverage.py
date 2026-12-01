@@ -156,3 +156,88 @@ def test_change_dates_is_not_a_time_move():
     p.ask(PLAN)
     out = p.ask("change the dates to 2027-04-10 to 2027-04-11")
     assert out["request"]["days"] == 2
+
+
+# ---------------------------------------------------------------- trip length, cities and dates said many ways
+
+@pytest.mark.parametrize("msg, legs, days", [
+    ("3 days in Phoenix then Sedona", [("Phoenix", 3), ("Sedona", 2)], 5),
+    ("5 days: Phoenix then Sedona", [("Phoenix", 3), ("Sedona", 2)], 5),
+    ("Start in Tucson for 2 days then head to Phoenix", [("Tucson", 2), ("Phoenix", 2)], 4),
+    ("10 days: 3 in Phoenix, 2 in Sedona, 2 at the Grand Canyon, 1 in Page and 2 in Tucson",
+     [("Phoenix", 3), ("Sedona", 2), ("Grand Canyon Village", 2), ("Page", 1), ("Tucson", 2)], 10),
+    ("Grand Canyon and Page for 3 days", None, 3),
+    ("Fly into Phoenix and spend 4 days in Sedona", [], 4),
+    ("Long weekend in Tucson", [], 3),
+    ("Sedona for a night", [], 2),
+    ("A few days in Sedona", [], 3),
+    ("Tucson in two weeks", [], 1),
+])
+def test_trip_length_phrasings(msg, legs, days):
+    r = parse_request_rules(msg)
+    if legs is not None:
+        assert [(lg["city"], lg["days"]) for lg in r.legs or []] == legs
+    assert r.days == days
+
+
+def test_more_details_phrasings():
+    assert parse_request_rules("Fly into Phoenix and spend 4 days in Sedona").city == "Sedona"
+    assert parse_request_rules("Two couples, a day in Sedona").party_size == 4
+    assert parse_request_rules("Sedona on 12/20").trip_date.endswith("-12-20")
+    assert parse_request_rules("Flagstaff Christmas Eve").trip_date.endswith("-12-24")
+
+
+@pytest.mark.parametrize("msg, check", [
+    ("Push dinner back an hour", lambda p, b: _t(p, "Dinner") == b + 60),
+    ("Can we eat dinner at 7?", lambda p, b: _t(p, "Dinner") == 1140),
+    ("Start the day at 7am", lambda p, b: stops(p)[0]["target"] == 420),
+    ("Fewer stops please", lambda p, b: len(stops(p)) == 3),
+    ("Cut stop 2", lambda p, b: len(stops(p)) == 3),
+    ("Remove the afternoon activity", lambda p, b: len(stops(p)) == 3),
+])
+def test_plan_changes_said_differently(msg, check):
+    p = Planner()
+    p.ask(PLAN)
+    assert len(stops(p)) == 4
+    before = _t(p, "Dinner")
+    p.ask(msg)
+    assert check(p, before)
+
+
+def _t(p, label):
+    return next(s["target"] for s in stops(p) if s["label"] == label)
+
+
+def test_yes_no_question_does_not_change_the_plan():
+    p = Planner()
+    p.ask(PLAN)
+    before = [s["place"]["id"] for s in stops(p)]
+    out = p.ask("Is lunch kid friendly?")
+    assert out["intent"] == "question" and [s["place"]["id"] for s in stops(p)] == before
+
+
+def test_no_meal_that_isnt_there():
+    p = Planner()
+    p.ask(PLAN)
+    assert "no breakfast in your plan" in p.ask("No breakfast")["answer"]
+
+
+@pytest.mark.parametrize("q, expect", [
+    ("How many days should I spend in Sedona?", "Plan 2 days for Sedona"),
+    ("Is 3 days enough for the Grand Canyon?", "Yes, 3 days"),
+    ("How long does it take to see the Grand Canyon?", "Plan 1-2 days"),
+    ("What's better, Sedona or Flagstaff?", "depends on what you want"),
+    ("Best month to see the Grand Canyon?", "Spring"),
+    ("Can I do the Grand Canyon as a day trip from Phoenix?", "long day"),
+    ("What's the best airport for the Grand Canyon?", "Flagstaff (FLG)"),
+    ("Is Uber available in Sedona?", "few drivers"),
+    ("How much does it cost to get into the Grand Canyon?", "$35 per car"),
+    ("Do I need reservations for Antelope Canyon?", "guided tour"),
+])
+def test_general_questions_said_differently(q, expect):
+    assert expect.lower() in Planner().ask(q)["answer"].lower()
+
+
+def test_sunset_spot_is_a_place_question():
+    out = Planner().ask("Where's a good place to watch the sunset in Sedona?")
+    assert out["intent"] == "question" and "Sedona" in out["answer"]

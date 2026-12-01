@@ -141,7 +141,17 @@ class Planner:
                 out = dict(outs[-1])
                 out["answer"] = "\n\n".join(f"**{s}**\n\n{o.get('answer') or ''}" for s, o in zip(subs, outs))
                 return out
+        if any(s.get("place") for s in self.state().get("slots") or []):
+            for rx, said in self.SAME_AS:
+                if re.search(rx, message, re.I):
+                    message = said
+                    break
         return self._ask_one(message)
+
+    # other ways of saying a change the planner already knows
+    SAME_AS = [(r"^\W*(can we |could we |let'?s |please |i want to |we want to )?(spend less|cut (the )?costs?|save (some )?money|"
+                r"lower the (cost|price|budget)|make it (less expensive|more affordable)|(it'?s |this is )?too (expensive|pricey))\b[^,;]*$",
+                "Make it cheaper")]
 
     def _undo(self) -> dict:
         """Put the plan back the way it was before the last change."""

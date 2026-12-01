@@ -15,6 +15,11 @@ import re
 QWORDS = r"(?:what|which|how|where|when|why|who|is|are|do|does|did|can|could|should|would|will|any)"
 
 TOPICS = (
+    ("fees", r"(?:cost|price|fee|pay|much)\b.*\b(?:get in|get into|enter|entry|entrance|admission)|"
+             r"(?:entrance|entry|park|admission) (?:fee|cost|price)s?|\bantelope canyon\b.*\b(?:reserv|book|tour|ticket|need)|"
+             r"(?:reserv|book|tour|ticket|need)\w*\b.*\bantelope canyon"),
+    ("daytrip", r"\bday trip\b|\bin (?:a|one) day\b|\bsame day\b|\bthere and back\b"),
+    ("compare", r"\b(?:better|vs\.?|versus|or)\b.*\?|which (?:is|one is) (?:better|nicer|best)|compare"),
     ("distance", r"how (?:far|long)\b.*\b(?:from|to|between|drive|away)\b|(?:drive|driving|distance) (?:from|to|between)\b|"
                  r"how many (?:miles|hours|km)\b"),
     ("pack", r"\b(?:pack|packing|bring|wear|clothes|clothing|dress)\b"),
@@ -24,13 +29,15 @@ TOPICS = (
              r"how expensive"),
     ("pets", r"\b(?:dogs?|pets?|puppy|pupp(?:y|ies))\b"),
     ("days", r"how (?:many|much) (?:days?|nights?|time)|how long (?:should|do|would|to|is|for)|"
-             r"(?:days?|nights?|week|time) (?:is|are|do|would be) (?:it )?(?:worth|enough|needed|ideal)|how long .*\b(?:trip|stay|visit)"),
+             r"(?:days?|nights?|week|time) (?:is |are |do |would be )?(?:it )?(?:worth|enough|needed|ideal|too (?:long|short|much|little))|"
+             r"how long (?:does it take|do you need) to (?:see|visit|explore)|how long .*\b(?:trip|stay|visit)"),
     ("cities", r"(?:what|which) (?:cities|city|towns?|places|areas|parts|spots|destinations)|where should (?:i|we) (?:go|visit|stay|start)|"
                r"must[- ]see|best (?:cities|towns|places to (?:visit|go))|worth (?:visiting|seeing)\b(?!.*\bdays?\b)"),
-    ("season", r"best time|when (?:should|is the best time|to) (?:i |we )?(?:go|visit|come)?|what (?:month|season|time of year)|"
+    ("season", r"best time|best (?:month|season|weather)|when (?:should|is the best time|to) (?:i |we )?(?:go|visit|come|see)?|"
+               r"what (?:month|season|time of year)|"
                r"too hot|how hot|(?:summer|winter|spring|fall|monsoon) (?:in|weather)"),
     ("around", r"need a car|get(?:ting)? around|rent(?:al)? (?:a )?car|public transport|without a car|"
-               r"(?:fly|flying) into|which airport|uber|drive between"),
+               r"(?:fly|flying) into|airports?|uber|lyft|drive between"),
 )
 
 # region: (cities in the data for its highlights, suggested days, one line about it)
@@ -52,8 +59,14 @@ FIRST_TRIP = (("5 days", "Phoenix (2) → Sedona (2) → Grand Canyon (1)"),
 def topic(q: str) -> str | None:
     ql = q.lower()
     kind = next((name for name, rx in TOPICS if re.search(rx, ql)), None)
+    if kind == "distance" and re.search(r"how long (?:does it take|do (?:i|we|you) need) to (?:see|visit|explore|do)\b", ql):
+        kind = "days"  # time to spend there, not to drive there
     if kind == "distance" and len(_places_named(q)) < 1:
         return None  # "how far is stop 3?" - a question about the plan, not between cities
+    if kind == "daytrip" and not _places_named(q):
+        return None
+    if kind == "compare" and len(_places_named(q)) < 2:
+        return None  # comparing places in the plan is the Compare tool's job
     if kind == "cities" and re.search(r"\bstay\b", ql):
         from .agents.planner import mentioned_az_city
         if mentioned_az_city(q):
@@ -105,6 +118,99 @@ PETS = ("**Dogs:** most city parks and Sedona's national forest trails allow lea
         "pavement and midday hikes (paws burn on summer rock). Grand Canyon National Park allows leashed pets only on the "
         "South Rim trails above the rim, not below it; some Phoenix preserves (like Camelback Mountain) ban dogs in the "
         "heat. Check the trail's own page before you go.")
+
+
+REGION_OF = {c: name for name, (cities, _, _) in REGIONS.items() for c in cities}
+
+
+def _days_for(q: str) -> str:
+    """'How many days in Sedona?', 'Is 3 days enough for the Grand Canyon?'"""
+    from .agents.planner import USUAL_STAY
+    city = _places_named(q)[0]
+    region = REGION_OF.get(city)
+    d = REGIONS[region][1] if region else str(USUAL_STAY.get(city, 1))
+    about = REGIONS[region][2] if region else ""
+    m = re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven)\s+(?:days?|nights?)\b", q.lower())
+    asked = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}.get(m.group(1), None) if m else None
+    asked = asked or (int(m.group(1)) if m and m.group(1).isdigit() else None)
+    hi = int(d.split("-")[-1])
+    lead = (f"**Yes, {asked} day{'s' if asked > 1 else ''} is {'plenty' if asked > hi else 'enough'}** for {city.replace(' Village', '')}"
+            + (f" - most people spend {d}, so you'll have time to slow down or add a nearby stop." if asked > hi else ".")
+            if asked and asked >= int(d.split("-")[0]) else
+            f"**Plan {d} day{'s' if d != '1' else ''} for {city.replace(' Village', '')}**"
+            + (f" - {asked} {'day is' if asked == 1 else 'days is'} doable but rushed." if asked else "."))
+    return lead + (f" It's {about}." if about else "")
+
+
+def _daytrip(q: str, cat) -> str:
+    named = _places_named(q)
+    from .agents.planner import mentioned_az_city
+    m = re.search(r"\bfrom ([a-z .']+?)(?:\?|$|,| and | in )", q.lower())
+    base = (mentioned_az_city(m.group(1)) if m else None) or "Phoenix"
+    far = next((c for c in named if c != base), None)
+    if not far or far == base:
+        return ""
+    pa, pb = cat.locate(base), cat.locate(far)
+    from .catalog import haversine_km
+    road = haversine_km(pa[0], pa[1], pb[0], pb[1]) * 1.28 if pa and pb else 0
+    hours = road / 95
+    name = far.replace(" Village", "")
+    if hours > 3.25:
+        return (f"**You can, but it's a long day:** {name} is about {hours:.1f} hours each way from {base}, so roughly "
+                f"{2 * hours:.0f} hours in the car and only a few hours there. Staying one night nearby is much more relaxed.")
+    return (f"**Yes, {name} works as a day trip from {base}** - about {hours:.1f} hours each way. Leave early to beat the "
+            "crowds (and the heat in summer).")
+
+
+def _compare(q: str, cat) -> str:
+    named = _places_named(q)[:2]
+    lines = []
+    for c in named:
+        region = REGION_OF.get(c)
+        hl = _highlights(cat, REGIONS[region][0] if region else [c])
+        about = REGIONS[region][2] if region else "a smaller stop"
+        lines.append(f"- **{c.replace(' Village', '')}**: {about}." + (f" Top rated: {', '.join(hl)}." if hl else ""))
+    return ("They're different trips, so it depends on what you want:" + chr(10) * 2 + chr(10).join(lines) + chr(10) * 2
+            + "Many visitors do both - they're close enough to combine. Tell me what you're into and I'll plan it.")
+
+
+AIRPORTS = {"Sedona": "Phoenix Sky Harbor (PHX), about 2 hours away, has the most flights; Flagstaff (FLG) is 45 minutes away but small",
+            "Grand Canyon Village": "Flagstaff (FLG) is closest, about 1.5 hours away; Phoenix (PHX) is about 3.5 hours and has far more flights and cheaper rental cars; Las Vegas is about 4.5 hours",
+            "Page": "Page has a tiny airport; most people fly into Phoenix (PHX, about 4.5 hours) or Las Vegas (about 4.5 hours)",
+            "Tucson": "Tucson International (TUS) is 15 minutes from downtown; Phoenix (PHX) is about 2 hours away",
+            "Flagstaff": "Flagstaff (FLG) is in town but small; Phoenix (PHX) is about 2 hours away",
+            "Phoenix": "Phoenix Sky Harbor (PHX) is 10 minutes from downtown and the state's main airport",
+            "Scottsdale": "Phoenix Sky Harbor (PHX) is about 20 minutes away"}
+RIDES = {"Sedona": "Uber and Lyft run in Sedona but there are few drivers, so waits can be long and pickups at trailheads are "
+                   "unreliable - a car is much easier there (the free Sedona Shuttle covers the busiest trailheads)",
+         "Grand Canyon Village": "there's almost no Uber or Lyft at the Grand Canyon; use a car or the free park shuttle buses",
+         "Page": "rideshare is very limited in Page; Antelope Canyon tours start from town, so plan on a car",
+         "Flagstaff": "Uber and Lyft work in Flagstaff, though with fewer drivers late at night"}
+
+
+def _around_for(q: str) -> str:
+    city = _places_named(q)[0]
+    bits = []
+    if re.search(r"airport|fly", q.lower()) and city in AIRPORTS:
+        bits.append(f"**Flying to {city.replace(' Village', '')}:** {AIRPORTS[city]}.")
+    if re.search(r"uber|lyft|rideshare|taxi|without a car|need a car|get around", q.lower()):
+        bits.append(f"**Getting around {city.replace(' Village', '')}:** " + RIDES.get(
+            city, "Uber and Lyft work well in Phoenix, Scottsdale, Tempe and Tucson, and the light rail / streetcar covers "
+                  "downtown, but you'll want a car to reach trails and other towns") + ".")
+    return " ".join(bits) or AROUND
+
+
+ANTELOPE = ("**Yes - Antelope Canyon can only be visited on a guided tour** run by Navajo-licensed companies (Upper or "
+            "Lower Antelope, about $90-120 per person), so book ahead, especially for spring and summer and for the midday "
+            "light-beam tours. Tours leave from Page; plan on 1.5-2 hours, and bring cash for the Navajo Parks permit if "
+            "it isn't included.")
+
+
+FEES = ("**Park fees and bookings (2024 prices, check the official sites):** Grand Canyon National Park is $35 per car "
+        "(good for 7 days) or $20 per person on foot/bike; Saguaro National Park is $25 per car; the $80 America the "
+        "Beautiful pass covers all national parks for a year. **Antelope Canyon** can only be visited on a guided tour run "
+        "by Navajo-licensed companies (about $90-120 per person) - book ahead, especially in spring and summer. Most city "
+        "parks, trails and viewpoints are free; Sedona's Red Rock Pass ($5 a day) is needed at some trailheads.")
 
 
 def _cost(cat) -> str:
@@ -167,12 +273,24 @@ AROUND = ("A car is the easiest way to see Arizona: the highlights are hours apa
 def answer(q: str, cat, kind: str | None = None) -> str:
     """A plain-language answer for one general question (no GPT-4o needed)."""
     kind = kind or topic(q)
+    if kind == "days" and _places_named(q):
+        return _days_for(q)
+    if kind == "around" and _places_named(q):
+        return _around_for(q)
+    if kind == "fees" and "antelope" in q.lower():
+        return ANTELOPE
     if kind == "days":
         return ("**About 7 days is ideal for a first visit** - enough for Phoenix, Sedona and the Grand Canyon without rushing. "
                 "Shorter or longer:" + chr(10) * 2 + chr(10).join(f"- **{n}:** {route}" for n, route in FIRST_TRIP)
                 + chr(10) * 2 + "With only a weekend, pick one area (Phoenix & Scottsdale, or Sedona) rather than driving between them.")
     if kind == "cities":
         return _cities(cat)
+    if kind == "daytrip":
+        return _daytrip(q, cat)
+    if kind == "compare":
+        return _compare(q, cat)
+    if kind == "fees":
+        return FEES
     if kind == "distance":
         return _distance(q, cat)
     if kind == "cost":

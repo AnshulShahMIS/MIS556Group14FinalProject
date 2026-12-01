@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .. import prompts
@@ -115,7 +115,7 @@ def parse_request_rules(text: str) -> TripRequest:
             r.weekday = i
             break
     if "weekend" in t:
-        r.weekday, r.days = 5, 2
+        r.weekday, r.days = (4, 3) if re.search(r"long weekend|3[- ]day weekend|three[- ]day weekend", t) else (5, 2)
     now = datetime.now(ZoneInfo(TIMEZONE))
     if "tomorrow" in t:
         r.weekday = (now.weekday() + 1) % 7
@@ -127,13 +127,19 @@ def parse_request_rules(text: str) -> TripRequest:
     for word, mo in {"summer": 7, "winter": 1, "spring": 3, "fall": 10, "autumn": 10}.items():
         if word in t and r.month is None:
             r.month = mo
-    m_wk = re.search(r"\b(?:a|one|1)[- ]?week(?:[- ]long)?\b|\bweek[- ]long\b|\bfor (?:a|one) week\b|\b(two|2)[- ]weeks?\b", t)
+    m_wk = re.search(r"(?<!\bin )(?<!\bin a )\b(?:a|one|1)[- ]?week(?:[- ]long)?\b(?! from)|\bweek[- ]long\b|\bfor (?:a|one) week\b|"
+                     r"(?<!\bin )\b(two|2)[- ]weeks?\b(?! from)", t)
     if m_wk:
         r.days = MAX_DAYS if m_wk.group(1) else 7
-    m_nights = re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]nights?\b", t)
+    m_nights = re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]nights?\b", t) \
+        or re.search(r"\b(?:for|spend|stay|staying)\s+(a|one)\s+night\b(?!\s+out)", t)
+    if re.search(r"\b(a few|several) days\b", t):
+        r.days = 3
+    elif re.search(r"\ba couple (of )?days\b", t):
+        r.days = 2
     if m_nights and not re.search(r"\b\d{1,2}[- ]days?\b|weekend|week\b", t):
-        r.days = max(1, min(MAX_DAYS, (_num(m_nights.group(1)) or 1) + 1))
-    m = re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]days?\b", t)
+        r.days = max(1, min(MAX_DAYS, (_num(m_nights.group(1) or "1") or 1) + 1))
+    m = re.search(r"(?<!\bin )\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]days?\b(?! from now)", t)
     if m and not re.search(r"\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[- ]days?\s+(in|at)\b", t):
         r.days = max(1, min(MAX_DAYS, _num(m.group(1)) or 1))
     # Exact dates: "2026-12-12", "December 12", "Dec 12th"
@@ -156,6 +162,14 @@ def parse_request_rules(text: str) -> TripRequest:
                     exact = _date(today.year + 1, mon, int(m.group(2)))
             except ValueError:
                 exact = None
+    if not exact:
+        exact = _numeric_or_holiday(t, now.date())
+    if not exact:  # "in two weeks", "in 3 days", "a week from now"
+        m_in = re.search(r"\bin (a|one|two|three|four|\d{1,2}) (days?|weeks?)\b|\b(a|one|two|\d) (days?|weeks?) from (now|today)\b", t)
+        if m_in:
+            n = _num(m_in.group(1) or m_in.group(3)) or 1
+            unit = m_in.group(2) or m_in.group(4)
+            exact = now.date() + timedelta(days=n * (7 if unit.startswith("week") else 1))
     if exact:
         r.trip_date, r.weekday, r.month = exact.isoformat(), exact.weekday(), exact.month
         end = _range_end(t, exact)
@@ -169,7 +183,10 @@ def parse_request_rules(text: str) -> TripRequest:
          or re.search(r"\b(?:family|party|group|reunion|team) of (\d+|three|four|five|six|seven|eight|nine|ten|eleven|twelve)", t))
     if not m:  # "for 4", "for four" (not "for 4 hours", "for $40")
         m = re.search(r"\bfor (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b(?!\s*(?:am|pm|hours?|hrs?|days?|nights?|miles?|mi|km|stars?|dollars|bucks|minutes?|mins?|%|:))", t)
-    if m:
+    m_cp = re.search(r"\b(two|three|four|2|3|4) couples\b", t)
+    if m_cp and not m:
+        r.party_size = 2 * (_num(m_cp.group(1)) or 2)
+    elif m:
         r.party_size = _num(m.group(1)) or 2
     elif any(w in t for w in ("date night", "my wife", "my husband", "my partner", "girlfriend", "boyfriend", "anniversary", "couple")):
         r.party_size = 2
@@ -314,7 +331,8 @@ def parse_request_rules(text: str) -> TripRequest:
         if m_in and r.days == 1:
             r.days = max(1, min(MAX_DAYS, _num(m_in.group(1)) or 1))
         named = cities_in_order(text)
-        dest = [c for pos, c in named if not re.search(r"\b(from|leaving|starting in|based in)\s+(the\s+)?$", t[max(0, pos - 20):pos])]
+        dest = [c for pos, c in named if not re.search(r"\b(from|leaving|starting in|based in|fly(?:ing)? into|land(?:ing)? in|"
+                                                       r"arriv(?:e|ing) in)\s+(the\s+)?$", t[max(0, pos - 20):pos])]
         if len(named) >= 2 and dest:
             r.city = dest[0]
     return r
@@ -342,6 +360,49 @@ def cities_in_order(text: str) -> list[tuple[int, str]]:
     return out
 
 
+# days most visitors spend in a place, when the traveler doesn't say (see advice.REGIONS)
+USUAL_STAY = {"Phoenix": 2, "Scottsdale": 2, "Tempe": 1, "Mesa": 1, "Sedona": 2, "Tucson": 2, "Grand Canyon Village": 1,
+              "Flagstaff": 1, "Page": 1, "Williams": 1, "Prescott": 1, "Jerome": 1, "Bisbee": 1, "Tombstone": 1,
+              "Lake Havasu City": 2, "Yuma": 1}
+
+
+HOLIDAYS = {"new year's eve": (12, 31), "new years eve": (12, 31), "new year's day": (1, 1), "new years day": (1, 1),
+            "christmas eve": (12, 24), "christmas day": (12, 25), "christmas": (12, 25), "valentine's day": (2, 14),
+            "valentines day": (2, 14), "valentine's": (2, 14), "halloween": (10, 31), "fourth of july": (7, 4),
+            "4th of july": (7, 4), "july 4th": (7, 4), "independence day": (7, 4), "cinco de mayo": (5, 5),
+            "st. patrick's day": (3, 17), "st patrick's day": (3, 17), "st patricks day": (3, 17)}
+
+
+def _numeric_or_holiday(t: str, today):
+    """'12/20', '12/20/26', 'Christmas Eve', 'Thanksgiving' -> the next such date (this year or next)."""
+    from datetime import date as _date
+    m = re.search(r"(?<![\d$])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])", t)
+    md = None
+    if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31:
+        md = (int(m.group(1)), int(m.group(2)))
+        if m.group(3):
+            y = int(m.group(3)) + (2000 if len(m.group(3)) == 2 else 0)
+            try:
+                return _date(y, *md)
+            except ValueError:
+                return None
+    if md is None:
+        md = next((v for k, v in HOLIDAYS.items() if k in t), None)
+    if md is None and "thanksgiving" in t:  # 4th Thursday of November
+        for y in (today.year, today.year + 1):
+            d = _date(y, 11, 1)
+            d = d + timedelta(days=(3 - d.weekday()) % 7 + 21)
+            if d >= today:
+                return d
+    if md is None:
+        return None
+    try:
+        d = _date(today.year, *md)
+        return d if d >= today else _date(today.year + 1, *md)
+    except ValueError:
+        return None
+
+
 def parse_legs(text: str, r: TripRequest | None = None) -> list[dict]:
     """Multi-city trips: "3 days in Phoenix, then 2 in Sedona and a day at the Grand Canyon",
     "Phoenix, Sedona and Flagstaff from March 3 to March 9". Days not given are shared out evenly."""
@@ -357,19 +418,35 @@ def parse_legs(text: str, r: TripRequest | None = None) -> list[dict]:
         start = found[k - 1][0] if k else 0
         after, before = t[pos:end], t[start:pos]
         m = (re.search(rf"^[^,;]*?\b(?:for|-|–)?\s*{num}\s*(?:days?|nights?)\b(?!\s+(?:in|at)\b)", after[:40])
-             or re.search(rf"\b{num}\s*(?:more\s+)?(?:days?|nights?)\s+(?:in|at)\s+(?:the\s+)?$", before[-30:]))
+             or re.search(rf"\b{num}\s*(?:more\s+)?(?:days?|nights?)\s+(?:in|at)\s+(?:the\s+)?$", before[-30:])
+             or (r is not None and r.days > 1 and re.search(rf"(?:^|[,:;]|\band|\bthen)\s*{num}\s+(?:in|at)\s+(?:the\s+)?$", before[-20:])))
         n = _num(m.group(1)) if m else None
+        if n is None and re.search(r"\b(fly(?:ing)? into|land(?:ing)? in|arriv(?:e|ing) in|airport in)\s+(the\s+)?$", before[-25:]):
+            continue  # "fly into Phoenix and spend 4 days in Sedona": Phoenix is the airport, not a stop
         legs.append({"city": city, "days": n})
+    if len(legs) < 2:
+        return []
     total = None
     if r is not None and r.days > 1:  # a date range, "5-day trip" or "weekend" sets the total
         total = r.days
     given = sum(lg["days"] or 0 for lg in legs)
+    named = [lg for lg in legs if lg["days"]]
+    if total and named and total == given and len(named) < len(legs):
+        last_only = len(named) == 1 and named[0] is legs[-1]
+        if last_only and re.search(r"\band\b[^,;]*\bfor\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s+(?:days?|nights?)\b\W*$", t):
+            named[0]["days"] = None  # "Grand Canyon and Page for 3 days": 3 days for both together
+            given = 0
+        else:
+            total = None  # "Tucson for 2 days then head to Phoenix": the 2 days were Tucson's
     unknown = [lg for lg in legs if not lg["days"]]
-    if unknown:
-        spare = max(len(unknown), total - given) if total else len(unknown) * (2 if not given and len(legs) <= 3 else 1)
+    if unknown and total:  # a set trip length: share what's left evenly
+        spare = max(len(unknown), total - given)
         each, extra = divmod(spare, len(unknown))
         for i, lg in enumerate(unknown):
             lg["days"] = max(1, each + (1 if i < extra else 0))
+    elif unknown:  # no trip length: the usual stay for each place ("3 days in Phoenix then Sedona" -> Sedona 2)
+        for lg in unknown:
+            lg["days"] = USUAL_STAY.get(lg["city"], 2 if not given and len(legs) <= 3 else 1)
     legs = [lg for lg in legs if lg["days"]]
     while sum(lg["days"] for lg in legs) > MAX_DAYS:  # trim the longest stays first
         max(legs, key=lambda lg: lg["days"])["days"] -= 1
@@ -601,7 +678,8 @@ def intake_rules(text: str, has_plan: bool, current_city: str | None = None, cur
     short_smalltalk = re.search(SMALLTALK, t) and len(t.split()) <= 6 and not plan_edit
     if non_az_place(text) or short_smalltalk or (not has_trip_signal(text) and not is_question(text) and not plan_edit):
         return Intake(intent="chat", reply=chat_reply(text, has_plan))
-    if is_question(text) and not (has_plan and parse_revision_rules(text)):
+    yes_no = re.match(r"(is|are|does|do|was|were|will|would)\b", t) and "?" in t and not re.search(r"\b(can|could) you\b", t)
+    if is_question(text) and (yes_no or not (has_plan and parse_revision_rules(text))):
         return Intake(intent="question", question=text)
     if has_plan:
         city = mentioned_az_city(text)
@@ -775,7 +853,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
 
 PLAN_BOUND_CMDS = {"feedback", "transport", "add_stop", "nearby", "realloc", "budget", "favorite",
                    "alternatives", "use_alt", "book", "share", "vote", "remove", "distance", "retime", "closer",
-                   "relax", "more", "add_hotel", "no_hotel", "route_total"}
+                   "relax", "more", "add_hotel", "no_hotel", "route_total", "not_in_plan"}
 
 
 def route_command(msg: str, state: PlannerState) -> dict | None:

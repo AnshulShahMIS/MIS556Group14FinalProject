@@ -400,7 +400,12 @@ def _place_docs(state: PlannerState, q: str):
     kind = ("lodging" if re.search(r"\b(stay|hotel|motel|resort|lodging|sleep)\b", ql)
             else "attraction" if re.search(r"\b(hikes?|hiking|trails?)\b", ql) else None)
     avoid = ["strenuous"] if re.search(r"\b(easy|easiest|beginner|gentle|flat|short|kids?|family)\b", ql) and kind == "attraction" else None
-    hits = cat.search(q, kind=kind, center=center, radius_km=40, k=4, avoid=avoid) if center else cat.search(q, kind=kind, k=4, avoid=avoid)
+    hits = cat.search(q, kind=kind, center=center, radius_km=40, k=8, avoid=avoid) if center else cat.search(q, kind=kind, k=8, avoid=avoid)
+    if re.search(r"\b(hikes?|hiking|trails?)\b", ql):  # trails first, not campgrounds or visitor centres
+        trail = [h for h in hits if re.search(r"trail|hiking|preserve|mountain|park|canyon|peak", (h.get("primary_category") or "") + " " + h["name"], re.I)
+                 and not re.search(r"camp", h.get("primary_category") or "", re.I)]
+        hits = trail + [h for h in hits if h not in trail]
+    hits = hits[:4]
     if elsewhere:  # "best hikes near Sedona?" while planning Phoenix: answer about Sedona, not the plan
         ctx = hits
     else:
