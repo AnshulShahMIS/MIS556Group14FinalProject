@@ -189,7 +189,7 @@ is deployed (e.g. Streamlit Community Cloud) it works across phones. Memory prof
 | **Preference matching** with AI embeddings | Your words and every place are embedded with MiniLM; similar places rank first, and the agent's filters handle kids, accessibility, price and area | Part A below |
 | **Model evaluation:** Precision@5 and Recall@5 | `eval/evaluate.py` → `eval/results.md` | Part A below |
 | **Different attractions for each traveler's interests** | Travelers in the same city get different top 5 lists | Part C: 0% overlap |
-| **Business impact:** satisfaction, discovery, planning experience | Better-matched plans (quality 85 vs 54), stops open when you arrive (98% vs 69%), within budget (92% vs 50%), hidden gems mode, one-conversation planning with booking links | Part B below |
+| **Business impact:** satisfaction, discovery, planning experience | Better-matched plans (quality 85 vs 55), stops open when you arrive (98% vs 72%), within budget (92% vs 50%), hidden gems mode, one-conversation planning with booking links | Part B below |
 
 ## Results (offline mode, `eval/results.md`)
 
@@ -203,7 +203,7 @@ is deployed (e.g. Streamlit Community Cloud) it works across phones. Memory prof
 | Popularity baseline | 0.08 | 0.04 | 0.19 |
 
 **C. Top 5 attractions for 8 traveler personas** (hiker, art lover, spiritual traveler, family with kids, history buff,
-thrill seeker, stargazer, foodie): Precision@5 is 1.0 for six of them, 0.8 for the family and 0.2 for the stargazer
+thrill seeker, stargazer, foodie): Precision@5 is 1.0 for five of them, 0.8 for the family and the spiritual traveler, and 0.2 for the stargazer
 (Flagstaff has only one stargazing attraction with 20+ reviews in the data). Travelers in the same city share **0%** of their
 top 5. Most picks are backed by a matching real review.
 
@@ -213,12 +213,12 @@ top 5. Most picks are backed by a matching real review.
 
 | | Multi-agent (ours) | Popularity baseline |
 |---|---|---|
-| Quality score (critic, /100) | **84.8** | 54.4 |
-| Stops open at the scheduled time | **98%** | 69% |
+| Quality score (critic, /100) | **85.0** | 54.7 |
+| Stops open at the scheduled time | **98%** | 72% |
 | Requested cuisine matched | **100%** | 33% |
 | Plans within budget (±5%) | **92%** | 50% |
-| Driving per plan (min) | **59** | 80 |
-| Stops whose "why" cites a matching real review | **76%** | 0% |
+| Driving per plan (min) | **60** | 82 |
+| Stops whose "why" cites a matching real review | **68%** | 0% |
 
 ## Limitations (worth saying in the presentation)
 - **Closed places:** the data is a 2021 snapshot. The agent skips places closed then and places with no reviews since before 2020, but a place that closed after 2021 can only be caught live (Google Places key) or by a traveler tapping **Closed for good? Replace it**, which removes it for everyone using that copy of the app.

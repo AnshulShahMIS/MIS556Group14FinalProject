@@ -1,0 +1,315 @@
+<title>Saguaro Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one wide system figure, then the request walk-through and the agent table, in a single reading column. */
+:root {
+  --bg: #f7f8f5; --surface: #ffffff; --fg: #1d2420; --muted: #5d6862; --line: #8a958f; --hair: #d9ded9;
+  --accent: #2f7a4f; --accent-soft: #e3f0e7; --sand: #b5763a; --sand-soft: #f6ebdf;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #141916; --surface: #1c231f; --fg: #e5ebe6; --muted: #9eaaa3; --line: #7d8a83; --hair: #2f3833;
+  --accent: #6cc48f; --accent-soft: #1f3528; --sand: #e0a565; --sand-soft: #352a1f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #141916; --surface: #1c231f; --fg: #e5ebe6; --muted: #9eaaa3; --line: #7d8a83; --hair: #2f3833;
+  --accent: #6cc48f; --accent-soft: #1f3528; --sand: #e0a565; --sand-soft: #352a1f; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1200px; margin: 0 auto; padding-block: 40px 64px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+header { display: grid; gap: 8px; max-width: 70ch; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 700 clamp(28px, 4vw, 40px)/1.1 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 22px/1.2 var(--display); margin: 0 0 12px; text-wrap: balance; }
+p { margin: 0; }
+.lede { color: var(--muted); font-size: 16px; }
+code { font: 13px var(--mono); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 22px; height: 14px; border-radius: 3px; border: 1.5px solid var(--line); background: var(--surface); }
+.sw.ai { border: 2px solid var(--accent); background: var(--accent-soft); }
+.sw.opt { border: 1.5px dashed var(--sand); background: var(--sand-soft); }
+
+figure { margin: 0; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--hair); border-radius: 10px; padding: 12px; }
+svg.arch { display: block; width: 100%; min-width: 960px; height: auto; color: var(--fg); }
+figcaption { margin-top: 10px; font-size: 13px; color: var(--muted); max-width: 90ch; }
+
+/* SVG roles */
+.box { fill: var(--surface); stroke: var(--line); stroke-width: 1.4; }
+.box.ai { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.box.opt { fill: var(--sand-soft); stroke: var(--sand); stroke-dasharray: 5 4; }
+.box.app { fill: var(--bg); }
+.region { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 6 5; }
+.group { fill: var(--bg); stroke: var(--hair); stroke-width: 1.2; }
+.pill { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
+.pill.loop { fill: var(--sand-soft); stroke: var(--sand); }
+.wire { fill: none; stroke: var(--line); stroke-width: 1.6; }
+.wire.loop { stroke: var(--sand); stroke-dasharray: 6 4; }
+.ah { fill: var(--line); }
+.ah.loop { fill: var(--sand); }
+.t-name { font: 600 13px var(--display); fill: var(--fg); }
+.t-big { font: 600 15px var(--display); fill: var(--fg); }
+.t-sub { font: 11px var(--body); fill: var(--muted); }
+.t-lab { font: 500 11px var(--body); fill: var(--muted); }
+.t-file { font: 10.5px var(--mono); fill: var(--muted); }
+.t-loop { font: 500 11px var(--body); fill: var(--sand); }
+.t-region { font: 500 11.5px var(--mono); fill: var(--muted); letter-spacing: .02em; }
+
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 40px; align-items: start; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+ol.steps li::marker { font: 600 14px var(--display); color: var(--accent); }
+ol.steps b { font-weight: 600; }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+th { font: 600 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+td:first-child { font-weight: 600; white-space: nowrap; }
+.tag { display: inline-block; font: 500 11px var(--mono); padding: 1px 7px; border-radius: 99px; white-space: nowrap;
+  border: 1px solid var(--line); color: var(--muted); }
+.tag.ai { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">MIS 556 · Group 14 · Saguaro</div>
+    <h1>How Saguaro plans an Arizona trip</h1>
+    <p class="lede">A Streamlit app in front of a LangGraph workflow of 12 agents. The Planner decides what each message needs; a full plan runs through nine specialist agents and a Critic that can send the plan back for repair before the Concierge writes it up.</p>
+  </header>
+
+  <figure>
+    <div class="legend">
+      <span><i class="sw ai"></i>Calls GPT-4o (falls back to rules without a key)</span>
+      <span><i class="sw"></i>Rules, search and math only</span>
+      <span><i class="sw opt"></i>Optional live service, off until its key is set</span>
+    </div>
+    <div class="scroll">
+    <svg class="arch" viewBox="0 0 1200 830" role="img" aria-label="Saguaro architecture: the traveler's browser talks to the Streamlit app, which sends each request into a LangGraph workflow. The Planner routes it to the full planning pipeline (Weather and Events, Attraction, Dining and Nightlife, Lodging, Live Info, Route, Car Rental, Budget, Critic, Concierge, with a repair loop from Critic back to Attraction up to twice), to the Tools node for quick edits, to Q&A, or answers small talk itself. Agents read a local place catalog and review index, and call GPT-4o with the traveler's key plus optional live services.">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="ahl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah loop" d="M0 0 L10 5 L0 10 z"/></marker>
+      </defs>
+
+      <!-- Traveler and app -->
+      <rect class="box" x="20" y="34" width="130" height="52" rx="8"/>
+      <text class="t-name" x="85" y="57" text-anchor="middle">Traveler</text>
+      <text class="t-sub" x="85" y="74" text-anchor="middle">web browser</text>
+      <line class="wire" x1="150" y1="60" x2="198" y2="60" marker-end="url(#ah)"/>
+
+      <rect class="box app" x="200" y="20" width="980" height="80" rx="8"/>
+      <text class="t-big" x="220" y="45">Streamlit app</text>
+      <text class="t-file" x="330" y="45">app.py · Streamlit Cloud</text>
+      <text class="t-sub" x="220" y="67">Start form · Chat · Trip map · Plan, Bookings, Budget, Events and Checklist tabs · My trips · Explore · PDF and calendar export</text>
+      <text class="t-sub" x="220" y="87">Locked until the traveler adds their OpenAI key (kept in the session only, never saved)</text>
+
+      <!-- request down, reply up -->
+      <polyline class="wire" points="215,100 215,114 130,114 130,178" marker-end="url(#ah)"/>
+      <text class="t-lab" x="138" y="160">request + thread id</text>
+      <line class="wire" x1="1110" y1="130" x2="1110" y2="102" marker-end="url(#ah)"/>
+      <text class="t-lab" x="1102" y="122" text-anchor="end">reply, plan, agent steps</text>
+
+      <!-- LangGraph region -->
+      <rect class="region" x="20" y="130" width="1160" height="492" rx="12"/>
+      <text class="t-region" x="36" y="610">LangGraph StateGraph · graph.py</text>
+      <text class="t-region" x="1164" y="610" text-anchor="end">state saved per conversation thread (MemorySaver), so follow-ups edit the same plan</text>
+
+      <!-- Planner -->
+      <rect class="box ai" x="40" y="180" width="180" height="70" rx="8"/>
+      <text class="t-name" x="130" y="204" text-anchor="middle">1 · Planner</text>
+      <text class="t-sub" x="130" y="222" text-anchor="middle">reads the request,</text>
+      <text class="t-sub" x="130" y="237" text-anchor="middle">builds the day skeleton</text>
+
+      <line class="wire" x1="220" y1="215" x2="288" y2="215" marker-end="url(#ah)"/>
+      <text class="t-lab" x="254" y="206" text-anchor="middle">new plan</text>
+      <text class="t-lab" x="254" y="232" text-anchor="middle">or revise</text>
+
+      <!-- Pipeline row 1 -->
+      <rect class="box" x="290" y="180" width="120" height="70" rx="8"/>
+      <text class="t-name" x="350" y="207" text-anchor="middle">2 · Weather</text>
+      <text class="t-name" x="350" y="223" text-anchor="middle">&amp; Events</text>
+      <text class="t-sub" x="350" y="240" text-anchor="middle">heat, rain, games</text>
+
+      <rect class="box ai" x="440" y="180" width="120" height="70" rx="8"/>
+      <text class="t-name" x="500" y="207" text-anchor="middle">3 · Attraction</text>
+      <text class="t-sub" x="500" y="225" text-anchor="middle">things to do,</text>
+      <text class="t-sub" x="500" y="240" text-anchor="middle">picked with a reason</text>
+
+      <rect class="box ai" x="590" y="180" width="120" height="70" rx="8"/>
+      <text class="t-name" x="650" y="207" text-anchor="middle">4 · Dining</text>
+      <text class="t-name" x="650" y="223" text-anchor="middle">&amp; Nightlife</text>
+      <text class="t-sub" x="650" y="240" text-anchor="middle">meals and bars</text>
+
+      <rect class="box" x="740" y="180" width="120" height="70" rx="8"/>
+      <text class="t-name" x="800" y="207" text-anchor="middle">5 · Lodging</text>
+      <text class="t-sub" x="800" y="225" text-anchor="middle">one hotel per city,</text>
+      <text class="t-sub" x="800" y="240" text-anchor="middle">within hotel budget</text>
+
+      <rect class="box" x="890" y="180" width="120" height="70" rx="8"/>
+      <text class="t-name" x="950" y="207" text-anchor="middle">6 · Live Info</text>
+      <text class="t-sub" x="950" y="225" text-anchor="middle">closed today?</text>
+      <text class="t-sub" x="950" y="240" text-anchor="middle">current hours</text>
+
+      <rect class="box" x="1040" y="180" width="120" height="70" rx="8"/>
+      <text class="t-name" x="1100" y="207" text-anchor="middle">7 · Route</text>
+      <text class="t-sub" x="1100" y="225" text-anchor="middle">order, times,</text>
+      <text class="t-sub" x="1100" y="240" text-anchor="middle">drive minutes</text>
+
+      <line class="wire" x1="410" y1="215" x2="438" y2="215" marker-end="url(#ah)"/>
+      <line class="wire" x1="560" y1="215" x2="588" y2="215" marker-end="url(#ah)"/>
+      <line class="wire" x1="710" y1="215" x2="738" y2="215" marker-end="url(#ah)"/>
+      <line class="wire" x1="860" y1="215" x2="888" y2="215" marker-end="url(#ah)"/>
+      <line class="wire" x1="1010" y1="215" x2="1038" y2="215" marker-end="url(#ah)"/>
+      <line class="wire" x1="1100" y1="250" x2="1100" y2="338" marker-end="url(#ah)"/>
+
+      <!-- Pipeline row 2 (right to left) -->
+      <rect class="box" x="1040" y="340" width="120" height="70" rx="8"/>
+      <text class="t-name" x="1100" y="367" text-anchor="middle">8 · Car Rental</text>
+      <text class="t-sub" x="1100" y="385" text-anchor="middle">pickup, size, days,</text>
+      <text class="t-sub" x="1100" y="400" text-anchor="middle">estimated cost</text>
+
+      <rect class="box" x="890" y="340" width="120" height="70" rx="8"/>
+      <text class="t-name" x="950" y="367" text-anchor="middle">9 · Budget</text>
+      <text class="t-sub" x="950" y="385" text-anchor="middle">totals by food,</text>
+      <text class="t-sub" x="950" y="400" text-anchor="middle">hotel, activities</text>
+
+      <rect class="box" x="740" y="340" width="120" height="70" rx="8"/>
+      <text class="t-name" x="800" y="367" text-anchor="middle">10 · Critic</text>
+      <text class="t-sub" x="800" y="385" text-anchor="middle">scores 0–100,</text>
+      <text class="t-sub" x="800" y="400" text-anchor="middle">finds fixable issues</text>
+
+      <rect class="box ai" x="590" y="340" width="120" height="70" rx="8"/>
+      <text class="t-name" x="650" y="367" text-anchor="middle">11 · Concierge</text>
+      <text class="t-sub" x="650" y="385" text-anchor="middle">booking links,</text>
+      <text class="t-sub" x="650" y="400" text-anchor="middle">writes the plan</text>
+
+      <line class="wire" x1="1040" y1="375" x2="1012" y2="375" marker-end="url(#ah)"/>
+      <line class="wire" x1="890" y1="375" x2="862" y2="375" marker-end="url(#ah)"/>
+      <line class="wire" x1="740" y1="375" x2="712" y2="375" marker-end="url(#ah)"/>
+      <text class="t-lab" x="725" y="368" text-anchor="middle">ok</text>
+
+      <rect class="pill" x="460" y="364" width="100" height="22" rx="11"/>
+      <text class="t-lab" x="510" y="379" text-anchor="middle">reply to app</text>
+      <line class="wire" x1="590" y1="375" x2="562" y2="375" marker-end="url(#ah)"/>
+
+      <!-- Repair loop -->
+      <polyline class="wire loop" points="800,340 800,295 740,295"/>
+      <polyline class="wire loop" points="560,295 500,295 500,252" marker-end="url(#ahl)"/>
+      <rect class="pill loop" x="560" y="284" width="180" height="22" rx="11"/>
+      <text class="t-loop" x="650" y="299" text-anchor="middle">repair · up to 2 replans</text>
+
+      <!-- Planner bus to short paths -->
+      <polyline class="wire" points="130,250 130,572"/>
+      <line class="wire" x1="130" y1="452" x2="288" y2="452" marker-end="url(#ah)"/>
+      <text class="t-lab" x="142" y="444">quick edit</text>
+      <line class="wire" x1="130" y1="512" x2="288" y2="512" marker-end="url(#ah)"/>
+      <text class="t-lab" x="142" y="504">question</text>
+      <line class="wire" x1="130" y1="572" x2="288" y2="572" marker-end="url(#ah)"/>
+      <text class="t-lab" x="142" y="564">small talk</text>
+
+      <rect class="box" x="290" y="430" width="540" height="44" rx="8"/>
+      <text class="t-name" x="306" y="457">Tools</text>
+      <text class="t-sub" x="356" y="457">edits the plan in place: swap, retime, add a game, hotels, book a car, weather</text>
+      <rect class="box ai" x="290" y="490" width="540" height="44" rx="8"/>
+      <text class="t-name" x="306" y="517">12 · Q&amp;A</text>
+      <text class="t-sub" x="380" y="517">answers from the plan, place data and review search (RAG)</text>
+      <rect class="box" x="290" y="550" width="540" height="44" rx="8"/>
+      <text class="t-name" x="306" y="577">Planner</text>
+      <text class="t-sub" x="364" y="577">answers hello, help, off-topic and outside-Arizona itself</text>
+
+      <line class="wire" x1="830" y1="452" x2="858" y2="452" marker-end="url(#ah)"/>
+      <line class="wire" x1="830" y1="512" x2="858" y2="512" marker-end="url(#ah)"/>
+      <line class="wire" x1="830" y1="572" x2="858" y2="572" marker-end="url(#ah)"/>
+      <rect class="pill" x="860" y="441" width="100" height="22" rx="11"/>
+      <text class="t-lab" x="910" y="456" text-anchor="middle">reply to app</text>
+      <rect class="pill" x="860" y="501" width="100" height="22" rx="11"/>
+      <text class="t-lab" x="910" y="516" text-anchor="middle">reply to app</text>
+      <rect class="pill" x="860" y="561" width="100" height="22" rx="11"/>
+      <text class="t-lab" x="910" y="576" text-anchor="middle">reply to app</text>
+
+      <!-- Down to data and services -->
+      <line class="wire" x1="305" y1="622" x2="305" y2="658" marker-end="url(#ah)"/>
+      <text class="t-lab" x="315" y="645">search places, reviews, weather</text>
+      <line class="wire" x1="895" y1="622" x2="895" y2="658" marker-end="url(#ah)"/>
+      <text class="t-lab" x="905" y="645">API calls, cached</text>
+
+      <!-- Local data -->
+      <rect class="group" x="20" y="660" width="570" height="160" rx="10"/>
+      <text class="t-region" x="36" y="682">Local data · built offline, ships with the app</text>
+      <rect class="box" x="36" y="694" width="265" height="54" rx="7"/>
+      <text class="t-name" x="50" y="716">Place catalog</text>
+      <text class="t-sub" x="50" y="736">TripAdvisor + hiking places, hours, prices</text>
+      <rect class="box" x="311" y="694" width="263" height="54" rx="7"/>
+      <text class="t-name" x="325" y="716">Review index</text>
+      <text class="t-sub" x="325" y="736">MiniLM embeddings, NumPy top-k search</text>
+      <rect class="box" x="36" y="756" width="265" height="54" rx="7"/>
+      <text class="t-name" x="50" y="778">Climate normals</text>
+      <text class="t-sub" x="50" y="798">heat, rain days, sunrise by region</text>
+      <rect class="box" x="311" y="756" width="263" height="54" rx="7"/>
+      <text class="t-name" x="325" y="778">Accounts</text>
+      <text class="t-sub" x="325" y="798">profiles, saved trips, share links</text>
+
+      <!-- Outside services -->
+      <rect class="group" x="610" y="660" width="570" height="160" rx="10"/>
+      <text class="t-region" x="626" y="682">Outside services</text>
+      <rect class="box ai" x="626" y="694" width="265" height="54" rx="7"/>
+      <text class="t-name" x="640" y="716">OpenAI GPT-4o</text>
+      <text class="t-sub" x="640" y="736">traveler's own key, required to plan</text>
+      <rect class="box opt" x="901" y="694" width="263" height="54" rx="7"/>
+      <text class="t-name" x="915" y="716">Google Places</text>
+      <text class="t-sub" x="915" y="736">live hours, closures, websites</text>
+      <rect class="box opt" x="626" y="756" width="265" height="54" rx="7"/>
+      <text class="t-name" x="640" y="778">Ticketmaster or SeatGeek</text>
+      <text class="t-sub" x="640" y="798">games, concerts and shows on your dates</text>
+      <rect class="box opt" x="901" y="756" width="263" height="54" rx="7"/>
+      <text class="t-name" x="915" y="778">Tavily · TomTom</text>
+      <text class="t-sub" x="915" y="798">pop-up food events · live traffic</text>
+    </svg>
+    </div>
+    <figcaption>Every message enters at the Planner. A new or changed trip runs the full pipeline left to right, then right to left; if the Critic finds a fixable problem (a closed stop, over budget, a day that runs late) it repairs the plan and sends it back through the specialists, at most twice. Quick edits, questions and small talk skip the pipeline.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <section>
+      <h2>Following one request</h2>
+      <ol class="steps">
+        <li><b>The app collects the trip.</b> The start form (or a chat message) becomes one request, sent with the conversation's thread id.</li>
+        <li><b>The Planner reads it.</b> GPT-4o pulls out cities, dates, party size, budgets, meals and day hours; plain rules cover the same when no model is available. It then picks one of four routes.</li>
+        <li><b>Specialists fill the day.</b> Each agent owns its slots. Attraction and Dining search the place catalog and reviews, relax filters if nothing fits, and let GPT-4o pick one with a reason grounded in the data.</li>
+        <li><b>Numbers are checked, not guessed.</b> Route, Car Rental and Budget use math only, so drive times and costs are never invented. The Critic scores budget, preferences, efficiency and feasibility out of 100.</li>
+        <li><b>The Concierge hands it over.</b> It adds map, website and reservation links, the calendar file, and writes the plan day by day. The app shows it in chat, on the map and in the tabs.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>The 12 agents</h2>
+      <div class="tablewrap">
+      <table>
+        <thead><tr><th>Agent</th><th>What it does</th><th>Uses</th></tr></thead>
+        <tbody>
+          <tr><td>Planner</td><td>Understands the message, routes it, builds the day skeleton</td><td><span class="tag ai">GPT-4o</span></td></tr>
+          <tr><td>Weather &amp; Events</td><td>Forecast or normals, heat and rain alerts, sunrise, games, markets, pop-ups</td><td><span class="tag">rules + APIs</span></td></tr>
+          <tr><td>Attraction</td><td>Picks things to do that match interests, kids and energy level</td><td><span class="tag ai">GPT-4o + RAG</span></td></tr>
+          <tr><td>Dining &amp; Nightlife</td><td>Breakfast, lunch, dinner and bars within the food budget</td><td><span class="tag ai">GPT-4o + RAG</span></td></tr>
+          <tr><td>Lodging</td><td>One hotel per city near where the day ends</td><td><span class="tag">rules</span></td></tr>
+          <tr><td>Live Info</td><td>Drops closed stops and updates hours from Google Places</td><td><span class="tag">API</span></td></tr>
+          <tr><td>Route</td><td>Orders stops, sets times, checks opening hours and drive minutes</td><td><span class="tag">math</span></td></tr>
+          <tr><td>Car Rental</td><td>Decides if a car is needed, where to pick it up, size and cost</td><td><span class="tag">rules</span></td></tr>
+          <tr><td>Budget</td><td>Totals by food, hotel and activities against each budget</td><td><span class="tag">math</span></td></tr>
+          <tr><td>Critic</td><td>Scores the plan out of 100 and triggers repairs</td><td><span class="tag">rules</span></td></tr>
+          <tr><td>Concierge</td><td>Booking links, calendar file, the written itinerary</td><td><span class="tag ai">GPT-4o</span></td></tr>
+          <tr><td>Q&amp;A</td><td>Answers questions about the plan and places</td><td><span class="tag ai">GPT-4o + RAG</span></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="note">Tools and repair are helper steps in the graph, not counted as agents.</p>
+    </section>
+  </div>
+</div>

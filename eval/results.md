@@ -23,7 +23,7 @@ How the four GenAI methods show up here: **Method 1** (MiniLM embeddings) and **
 |:-------------------|:----------|--------------:|---------------------:|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Hiker              | Sedona    |           1   |                  1   | Devil's Bridge Trailhead; Cathedral Rock Trailhead; Bear Mountain Trail - Oski Approach/Doe Mountain Parking; Doe Mountain Trail; Fay Canyon Trailhead                         |
 | Art lover          | Sedona    |           1   |                  0.8 | Exposures International Gallery of Fine Art; Sedona Artist Market; Bearcloud Art Gallery & Native Cultural Center; Vue Gallery; Jerome Artists Co-Op                           |
-| Spiritual traveler | Sedona    |           1   |                  0.4 | Vortex Yoga Hiking In Sedona; Amitabha Stupa and Peace Park; Boynton Pass Vortex; Vortex at Bell Rock; Chapel of the Holy Cross                                                |
+| Spiritual traveler | Sedona    |           0.8 |                  0.4 | Vortex Yoga Hiking In Sedona; Boynton Pass Vortex; Amitabha Stupa and Peace Park; Seven Sacred Pools; Vortex at Bell Rock                                                      |
 | Family with kids   | Phoenix   |           0.8 |                  0.6 | Phoenix Zoo; Wildlife World Zoo, Aquarium & Safari Park; Steele Indian School Park Dog Park; OdySea Aquarium; SEA LIFE Centre Arizona                                          |
 | History buff       | Phoenix   |           1   |                  0.2 | Heard Museum; Arizona Museum of Natural History; Rosson House Museum at Heritage Square; Pueblo Grande Museum; Arizona Jewish Historical Society                               |
 | Thrill seeker      | Phoenix   |           1   |                  0.4 | Octane Raceway; Phoenix Kart Racing Association (PKRA); K1 Speed - Indoor Go Karts, Corporate Event Venue, Team Building Activities; Penske Racing Museum; Castles N' Coasters |
@@ -39,16 +39,16 @@ Mean top-5 overlap (Jaccard) between travelers in the same city: **0.00** (0 = c
 |                    |   Multi-agent (ours) |   Popularity baseline |
 |:-------------------|---------------------:|----------------------:|
 | in_area            |                1     |                 1     |
-| open_during_visit  |                0.983 |                 0.692 |
+| open_during_visit  |                0.983 |                 0.722 |
 | age_rules_ok       |                1     |                 1     |
 | cuisine_match      |                1     |                 0.333 |
 | wheelchair_match   |                1     |                 1     |
 | filled             |                1     |                 1     |
-| quality            |               84.817 |                54.417 |
+| quality            |               85.042 |                54.692 |
 | within_budget      |                0.917 |                 0.5   |
-| drive_min          |               58.917 |                79.583 |
-| replans            |                0.333 |                 0     |
-| grounded_in_review |                0.764 |                 0     |
+| drive_min          |               59.75  |                82.083 |
+| replans            |                0.167 |                 0     |
+| grounded_in_review |                0.683 |                 0     |
 
 Metric notes: `in_area` = share of stops within 30 km of the requested city; `open_during_visit` = share not closed at the scheduled time (2021 hours); `age_rules_ok` = no bars for under-21s / adults-only places with kids; `cuisine_match`, `wheelchair_match` = requested constraint satisfied; `quality` = critic score out of 100.
 
