@@ -115,6 +115,36 @@ def text(system: str, user: str, fallback: Callable[[], str]) -> tuple[str, str]
     return fallback(), "rules"
 
 
+def web_search_json(instructions: str, prompt: str, max_tokens: int = 2000) -> dict | None:
+    """GPT-4o with OpenAI's built-in web search tool (Responses API), on the traveler's own key - no other key needed.
+    The model must answer with one JSON object; returns it, or None (no key, error, or no JSON). Costs a few cents."""
+    if not llm_enabled():
+        return None
+    import json
+
+    from openai import BadRequestError, OpenAI
+    client = OpenAI(api_key=_active_key(), timeout=90, max_retries=1)
+    args = dict(model=config.OPENAI_MODEL, instructions=instructions, input=prompt, max_output_tokens=max_tokens, temperature=0)
+    try:
+        try:
+            r = client.responses.create(tools=[{"type": "web_search"}], **args)
+        except BadRequestError:  # accounts / models that only have the older tool name
+            r = client.responses.create(tools=[{"type": "web_search_preview"}], **args)
+        txt = r.output_text or ""
+    except Exception as e:
+        _record(e)
+        return None
+    i, j = txt.find("{"), txt.rfind("}")
+    if i < 0 or j <= i:
+        return None
+    try:
+        out = json.loads(txt[i:j + 1])
+    except ValueError:
+        log.warning("web search answer was not JSON")
+        return None
+    return out if isinstance(out, dict) else None
+
+
 def verify_key(key: str) -> tuple[bool | None, str]:
     """Cheap check (lists models, no token cost). Returns (ok, message); ok=None if OpenAI is unreachable."""
     import json

@@ -33,7 +33,7 @@ Try the example phrases in the app's chat after making a plan.
 | Indoor vs outdoor | ✅ | `indoor_only`, heat/rain → indoor | "indoor activities" |
 | Popularity & reviews | ✅ | Bayesian trust score, min rating | "4.5 stars or better" |
 | Hidden gems | ✅ | Ranking flips the popularity weight | "hidden gems in Tucson" |
-| Seasonal activities (festivals, spring training, concerts) | ✅ 🔑 | **Live:** Ticketmaster events on your exact date(s) with venue, time, price and ticket link; *add the event to my plan* schedules it. Offline: recurring-events calendar | "what events are in March in Mesa?" |
+| Seasonal activities (festivals, spring training, concerts) | ✅ | **Live:** the Events Scout finds events on your exact date(s) with venue, time, price and a source / ticket link (web search on your OpenAI key, or Ticketmaster / SeatGeek when keyed); *add the event to my plan* schedules it. Offline: recurring-events calendar | "what events are in March in Mesa?" |
 | Operating hours | ✅ | Parsed from data; event venues exempt | - |
 
 ## 3. Restaurant Discovery & Reservation Integration
@@ -66,7 +66,7 @@ Try the example phrases in the app's chat after making a plan.
 | RAG grounded answers | ✅ | Concierge and Q&A answer only from retrieved records + TripAdvisor review summaries | "is stop 1 good for beginners?" |
 | Official website connections | ✅ 🔑 | Google Places website/phone per stop | - |
 | Updated pricing & hours | ✅ 🔑 | **Live Info agent:** Google Places current hours, price level and open/closed for every chosen stop; closed places are replaced automatically; answers say when it was checked | - |
-| Event discovery | ✅ 🔑 | Ticketmaster live events (*what events are on that day?*) | "what's happening in February?" |
+| Event discovery | ✅ | Events Scout: web search on your dates, or Ticketmaster / SeatGeek (*what events are on that day?*) | "what's happening in February?" |
 | Menu & attraction Q&A | ✅ | Q&A agent (RAG) | "where should we eat tacos in Tucson?" |
 | Source citations | ✅ | Sources line + per-stop Google Maps links + "(TripAdvisor summary)" labels | - |
 | Information freshness | ✅ | "Google 2021 snapshot / TripAdvisor gathered Nov 2026 / forecast vs climate normal" | - |
@@ -129,12 +129,12 @@ Try the example phrases in the app's chat after making a plan.
 | Feature | Status | How / where |
 |---|---|---|
 | AI trip concierge | ✅ | Concierge + Q&A + tools agents |
-| Multi-agent architecture (restaurant, attraction, routing, budget, reservation) | ✅ | 12 agents in LangGraph (`graph.py`), including a Car Rental agent; the Concierge prepares the booking links and writes the plan |
+| Multi-agent architecture (restaurant, attraction, routing, budget, reservation) | ✅ | 13 agents in LangGraph (`graph.py`), including a Car Rental agent and an Events Scout that searches the web for events on your dates; the Concierge prepares the booking links and writes the plan |
 | Automatic replanning (closures, unavailable bookings) | ✅ | Critic → repair loop; "dinner is fully booked" |
 | Natural-language planning ("$150 Scottsdale date night") | ✅ | GPT-4o structured output, rule fallback |
 | Explainable recommendations | ✅ | One-sentence, data-grounded "why" per stop + agent trace |
 | AI comparison tool | ✅ | "compare stop 2 and stop 3", "compare Phoenix Zoo vs Desert Botanical Garden" |
-| Local event intelligence | ✅ 🔑 | Ticketmaster live events + recurring calendar |
+| Local event intelligence | ✅ | Events Scout: games, concerts, festivals, markets and food pop-ups on your dates (web search, or Ticketmaster / SeatGeek) + recurring calendar |
 | Itinerary quality scoring | ✅ | Budget fit, preference fit, efficiency, feasibility (0-100) |
 | Reservation confirmation (approval before booking) | ✅ | Pending request → explicit yes/no |
 | AI memory with privacy controls | ✅ | Off by default, name + PIN protected, "forget me" deletes |

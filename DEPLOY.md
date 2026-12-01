@@ -30,7 +30,7 @@ git push -u origin main
    so give it a minute.
 
 4. Refresh the repository page: you should see `app.py`, `src/`, `data/`, `README.md` and the rest.
-   Share this link with the professor - the README explains the project, the 12 agents and the results.
+   Share this link with the professor - the README explains the project, the 13 agents and the results.
 
 ## 2. Deploy the app on Streamlit Community Cloud (about 10 minutes)
 

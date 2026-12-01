@@ -6,6 +6,10 @@ and returns None on any error so the agents fall back to the workbook data.
   TICKETMASTER_API_KEY   Ticketmaster Discovery API v2: real concerts, games and shows by date + place
   SEATGEEK_CLIENT_ID     SeatGeek Platform API: the same (games, concerts, shows), used when there's no Ticketmaster key
   TAVILY_API_KEY         Tavily web search: menus, discounts, official-site summaries (with sources)
+  (no key of its own)    Web search events: GPT-4o + OpenAI's built-in web search on the traveler's own OpenAI key
+                         finds games, concerts, shows, festivals and pop-ups on the trip dates when there's no
+                         Ticketmaster / SeatGeek key. One search per city and dates, cached; every result needs a
+                         date inside the trip and a source link.
   TOMTOM_API_KEY         TomTom Routing API: drive times with live / predicted traffic
 
 Privacy: only place names, addresses, coordinates, dates and search phrases are sent - never anything
@@ -42,10 +46,19 @@ def _key(name: str) -> str | None:
     return v or None
 
 
+LIVE_SOURCES = ("Ticketmaster", "SeatGeek", "Web search")  # events with a real date (not "usually in March")
+
+
+def web_events_on() -> bool:
+    """GPT-4o web search for events: on whenever an OpenAI key is in use (AZ_WEB_EVENTS=0 turns it off)."""
+    from . import llm
+    return os.getenv("AZ_WEB_EVENTS", "1") != "0" and llm.llm_enabled()
+
+
 def status() -> dict[str, bool]:
     return {"Google Places": bool(_key("GOOGLE_PLACES_API_KEY")), "Ticketmaster": bool(_key("TICKETMASTER_API_KEY")),
             "SeatGeek": bool(_key("SEATGEEK_CLIENT_ID")),
-            "Live events": bool(_key("TICKETMASTER_API_KEY") or _key("SEATGEEK_CLIENT_ID")),
+            "Live events": bool(_key("TICKETMASTER_API_KEY") or _key("SEATGEEK_CLIENT_ID")) or web_events_on(),
             "Web search (Tavily)": bool(_key("TAVILY_API_KEY")), "Traffic (TomTom)": bool(_key("TOMTOM_API_KEY"))}
 
 
@@ -221,6 +234,97 @@ def parse_seatgeek(res: dict) -> list[dict]:
                                                                                      "ncaa_basketball", "mls") else tax.replace("_", " ").title(),
                     "genre": (e.get("type") or "").replace("_", " ").upper(), "source": "SeatGeek", "checked": checked_now()})
     return out
+
+
+# ------------------------------------------------------------------ events by GPT-4o web search (traveler's key)
+WEB_EVENTS_SYS = ("You find real public events in Arizona with web search. List only events you saw on a web page during "
+                  "this search, each with the URL of that page. Never invent an event, date, time, venue or price; leave a "
+                  "field null if the page doesn't say. Answer with one JSON object and nothing else.")
+SEGMENTS = {"sports": "Sports", "music": "Music", "concert": "Music", "arts & theatre": "Arts & Theatre", "theatre": "Arts & Theatre",
+            "theater": "Arts & Theatre", "comedy": "Comedy", "festival": "Festival", "family": "Family"}
+
+
+def web_events(city: str, start, days: int = 1, keyword: str | None = None) -> dict | None:
+    """{"events": [...], "food": [...]} on the trip dates near a city, found by GPT-4o web search. Same event shape as
+    events() (source "Web search"; no coordinates - the caller looks the venue up). None = no OpenAI key or it failed."""
+    if not web_events_on():
+        return None
+    from datetime import date as _date
+    d0 = _date.fromisoformat(str(start)[:10])
+    d1 = d0 + timedelta(days=max(1, int(days)) - 1)
+    span = f"{d0:%A, %B} {d0.day}, {d0.year}" + ("" if d1 == d0 else f" to {d1:%A, %B} {d1.day}, {d1.year}")
+    focus = f" Focus on: {keyword}." if keyword else ""
+    prompt = (f"Where: {city}, Arizona, and places within about 30 miles. When: {span} (only these dates).{focus}\n"
+              "Find (1) games (NBA, NFL, MLB incl. spring training, NHL, WNBA, college), concerts, comedy, theater, festivals "
+              "and other ticketed or public events on those dates, and (2) pop-up restaurants, food truck nights, night "
+              "markets and food festivals on those dates.\n"
+              'Answer as JSON: {"events": [{"name": str, "date": "YYYY-MM-DD", "time": "HH:MM" 24-hour or null, "venue": str, '
+              '"city": str, "category": "Sports"|"Music"|"Arts & Theatre"|"Comedy"|"Festival"|"Family"|"Other", '
+              '"price_from": number or null, "url": str}], "food": [{"name": str, "date": "YYYY-MM-DD", "end_date": '
+              '"YYYY-MM-DD" or null, "venue": str or null, "city": str, "note": "one sentence", "url": str}]}. '
+              "Up to 10 events and 5 food events, soonest first. Use empty lists if nothing is posted for those dates.")
+    from . import llm
+
+    def fetch():
+        data = llm.web_search_json(WEB_EVENTS_SYS, prompt)
+        if data is None:
+            raise RuntimeError("web search returned nothing usable")  # not cached, so the next plan tries again
+        return parse_web_events(data, d0, d1)
+    return _safe("events", "web " + json.dumps({"city": city, "from": str(d0), "to": str(d1), "kw": keyword}), fetch)
+
+
+def parse_web_events(data: dict, d0, d1) -> dict:
+    """Keep only well-formed results: a name, a date inside the trip, a real http(s) link; trim every field."""
+    from datetime import date as _date
+
+    def day(v):
+        try:
+            return _date.fromisoformat(str(v)[:10])
+        except (TypeError, ValueError):
+            return None
+
+    def txt(v, n):
+        return re.sub(r"[\[\]<>*_`|]", "", str(v or "")).strip()[:n] or None
+
+    now, events, food, seen = checked_now(), [], [], set()
+    for e in data.get("events") or []:
+        if not isinstance(e, dict):
+            continue
+        name, d, url = txt(e.get("name"), 150), day(e.get("date")), safe_url(e.get("url"))
+        if not (name and d and url and d0 <= d <= d1) or (name.lower(), d) in seen:
+            continue
+        seen.add((name.lower(), d))
+        tm = re.match(r"^\s*([01]?\d|2[0-3]):([0-5]\d)\s*([ap])?", str(e.get("time") or ""), re.I)
+        hh = None
+        if tm:
+            hh = int(tm.group(1))
+            if tm.group(3):  # "8:30 PM" -> 20:30
+                hh = None if hh > 12 else hh % 12 + (12 if tm.group(3).lower() == "p" else 0)
+        try:
+            price = float(e.get("price_from")) if e.get("price_from") not in (None, "") else None
+        except (TypeError, ValueError):
+            price = None
+        cat = str(e.get("category") or "").lower()
+        events.append({"name": name, "url": url, "date": d.isoformat(),
+                       "time": f"{hh:02d}:{tm.group(2)}:00" if hh is not None else None,
+                       "venue": txt(e.get("venue"), 120), "city": txt(e.get("city"), 60), "lat": None, "lon": None,
+                       "price_min": price if price and 0 < price < 5000 else None, "price_max": None,
+                       "segment": SEGMENTS.get(cat, txt(e.get("category"), 30)), "genre": None,
+                       "source": "Web search", "checked": now})
+    for e in data.get("food") or []:
+        if not isinstance(e, dict):
+            continue
+        name, d, url = txt(e.get("name"), 150), day(e.get("date")), safe_url(e.get("url"))
+        end = day(e.get("end_date")) or d
+        if not (name and d and url and d <= d1 and end >= d0) or (name.lower(), d) in seen:
+            continue
+        seen.add((name.lower(), d))
+        where = ", ".join(x for x in (txt(e.get("venue"), 80), txt(e.get("city"), 40)) if x)
+        when = f"{d:%a %b} {d.day}" + (f" - {end:%b} {end.day}" if end != d else "")
+        food.append({"name": name, "url": url, "note": f"{when}" + (f" · {where}" if where else "") + (f" - {txt(e.get('note'), 200)}"
+                                                                                                    if e.get("note") else ""),
+                     "date": d.isoformat(), "source": "Web search", "checked": now})
+    return {"events": events, "food": food}
 
 
 # ------------------------------------------------------------------ Tavily web search

@@ -408,4 +408,4 @@ def test_markets_open_on_the_trip_days():
     assert p.state()["markets"] and p.state()["popups"] is None  # (no web search key in tests)
     assert "Markets near Phoenix" in p.ask("Are there any farmers markets that day?")["answer"]
     assert "Markets near Tucson" in Planner().ask("Any farmers markets in Tucson this weekend?")["answer"]
-    assert "web search" in p.ask("Any pop-up restaurants or food trucks?")["answer"]
+    assert "search the web" in p.ask("Any pop-up restaurants or food trucks?")["answer"]

@@ -612,8 +612,8 @@ def chat_reply(text: str, has_plan: bool) -> str:
     if re.search(r"\b(hi|hello|hey|hiya|howdy|yo|good (morning|afternoon|evening)|sup)\b", t) and len(t.split()) <= 6:
         lead = intro
     elif re.search(r"help|what can (you|u|ya) do|how does (this|it) work|who (are|r) (you|u)|what are you|who (made|built|created)", t):
-        lead = (intro + "\n\nHere's how it works: a Planner agent reads your request, a Weather & Events agent checks the forecast, "
-                "sunrise/sunset and local events, Attraction and Dining agents search 21,762 places, a Route agent schedules them, "
+        lead = (intro + "\n\nHere's how it works: a Planner agent reads your request, a Weather agent checks the forecast and "
+                "sunrise/sunset, an Events Scout finds games, concerts and markets on your dates, Attraction and Dining agents search 21,762 places, a Route agent schedules them, "
                 "a Lodging agent picks hotels, a Car Rental agent sorts out a car, a Budget agent prices everything, a Critic scores and "
                 "fixes the plan, and a Concierge prepares the booking links (nothing is booked without your OK) and writes it all up; "
                 "a Q&A agent answers questions. Built by MIS 556 Group 14.\n\nAfter a plan you can ask for budget/balanced/premium options, compare "

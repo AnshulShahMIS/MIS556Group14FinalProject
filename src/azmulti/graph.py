@@ -1,6 +1,6 @@
 """Method 4 - agentic workflow & state orchestration (LangGraph).
 
-    planner ─┬─ new_plan / revise ─> weather & events ─> attraction ─> dining ─> lodging ─> live info ─> route ─> car rental ─> budget ─> critic ─┬─> concierge ─> END
+    planner ─┬─ new_plan / revise ─> weather ─> events scout ─> attraction ─> dining ─> lodging ─> live info ─> route ─> car rental ─> budget ─> critic ─┬─> concierge ─> END
              │                                               ^                                             │
              │                                               └──────────── repair (≤ 2 replans) <──────────┘
              ├─ tools (options, compare, nearby, book+approve, favorites, feedback, memory, events,
@@ -27,6 +27,7 @@ from .agents.planner import planner_node
 from .agents.rental_agent import rental_node
 from .agents.specialists import attraction_node, dining_node, lodging_node
 from .agents.tools import tools_node
+from .agents.events_agent import events_node
 from .agents.weather_agent import weather_node
 import contextvars
 
@@ -40,6 +41,7 @@ def build_graph(checkpointer=None):
     g = StateGraph(PlannerState)
     g.add_node("planner", planner_node)
     g.add_node("weather_agent", weather_node)
+    g.add_node("events_scout", events_node)
     g.add_node("tools", tools_node)
     g.add_node("attraction_agent", attraction_node)
     g.add_node("dining_agent", dining_node)
@@ -56,7 +58,8 @@ def build_graph(checkpointer=None):
     g.add_edge(START, "planner")
     g.add_conditional_edges("planner", lambda s: {"question": "qa", "chat": "end", "tools": "tools"}.get(s["intent"], "plan"),
                             {"qa": "qa", "plan": "weather_agent", "end": END, "tools": "tools"})
-    g.add_edge("weather_agent", "attraction_agent")
+    g.add_edge("weather_agent", "events_scout")
+    g.add_edge("events_scout", "attraction_agent")
     g.add_edge("tools", END)
     g.add_edge("attraction_agent", "dining_agent")
     g.add_edge("dining_agent", "lodging_agent")

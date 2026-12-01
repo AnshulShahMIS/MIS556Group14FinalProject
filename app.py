@@ -915,7 +915,7 @@ def confirm_dialog():
 def prefs_dialog():
     st.markdown("**Chat**")
     shown = st.toggle("Show agent steps in chat", value=bool(ss.get("show_agent_steps")), key="pref_agent_steps",
-                      help="Adds 'How the agents worked on this' under each reply: which of the 12 agents did what. "
+                      help="Adds 'How the agents worked on this' under each reply: which of the 13 agents did what. "
                            "The same steps are always in the 'How it was planned' tab under your plan.")
     if shown != bool(ss.get("show_agent_steps")):
         ss["show_agent_steps"] = shown
@@ -944,12 +944,14 @@ def prefs_dialog():
             st.markdown(md(f"- [{f['name']}]({safe_url(f.get('url')) or ''}) · {f['city']}"))
     st.divider()
     st.markdown("**Live information**")
-    on = [n for n, v in live.status().items() if v and n != "Live events"]  # (that one sums up Ticketmaster / SeatGeek)
+    on = [n for n, v in live.status().items() if v and n != "Live events"]  # (that one sums up the event sources)
+    if key_ready() and not (live.status()["Ticketmaster"] or live.status()["SeatGeek"]):
+        on.append("events on your dates (web search with your OpenAI key)")
     st.caption("Weather forecast is live. " + (f"Also live: {', '.join(on)}." if on else
                "Hours, events, web lookups and traffic turn on when the app owner adds their keys (see README)."))
     st.divider()
     st.markdown("**About**")
-    st.caption("Saguaro is a team of AI agents (MIS 556, Group 14): Planner, Weather & Events, Attraction, Dining & Nightlife, "
+    st.caption("Saguaro is a team of AI agents (MIS 556, Group 14): Planner, Weather, Events Scout, Attraction, Dining & Nightlife, "
                "Lodging, Live Info, Route, Car Rental, Budget, a Critic that scores and fixes the plan, a Concierge that prepares "
                "the booking links and writes the plan up, and Q&A. "
                f"Data: {len(get_catalog().df):,} Arizona places from Google Maps (2021) and TripAdvisor (2026). Your OpenAI key stays in this "
@@ -1808,15 +1810,17 @@ def events_tab(st_: dict):
     status = LV.status()
     st.markdown("**:material/stadium: Games, concerts & shows**")
     evs = st_.get("events") or []
-    live_on = any(e.get("source") in ("Ticketmaster", "SeatGeek") for e in evs)
+    live_on = any(e.get("source") in LV.LIVE_SOURCES for e in evs)
     if not evs:
         st.caption("No events found for your dates.")
     for e in evs[:8]:
         st.markdown(md(f"- **{e['name']}** - {e['note']}" + (f" ([tickets]({safe_url(e.get('url'))}))" if safe_url(e.get("url")) else "")))
+    if live_on and any(e.get("source") == "Web search" for e in evs[:8]):
+        st.caption("Found by a web search for your dates - check each link for the final time and tickets.")
     if not live_on:
         st.caption("These are events that usually happen this time of year." + (
-            "" if status.get("Live events") else " Real games, concerts and shows on your exact dates (with ticket links) "
-            "appear here once a free SeatGeek or Ticketmaster key is added to the app."))
+            " A web search for games, concerts and shows on your exact dates found none posted yet."
+            if key_ready() or status.get("Live events") else ""))
     st.markdown("**:material/storefront: Markets on your days**")
     markets = st_.get("markets") or []
     if not markets:
@@ -1833,8 +1837,8 @@ def events_tab(st_: dict):
     st.markdown("**:material/restaurant: Pop-ups & food events**")
     pops = st_.get("popups")
     if pops is None:
-        st.caption("Searching the web for pop-up restaurants, food truck nights and food festivals on your dates needs web "
-                   "search (a free Tavily key) added to the app.")
+        st.caption("Couldn't search the web for pop-up restaurants, food truck nights and food festivals on your dates "
+                   "this time. Ask in chat: *any pop-ups or food trucks on my days?*")
     elif not pops:
         st.caption("Nothing posted online for your dates.")
     else:

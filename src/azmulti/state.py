@@ -105,6 +105,7 @@ class PlannerState(TypedDict, total=False):
     needs_repair: bool
     repaired: list[dict]       # stops the critic already sent back this turn (so it tries a different one next)
     needs_skeleton: bool
+    needs_events: bool         # the Weather agent rebuilt the days: the Events Scout looks up what's on
     conditions: dict           # weather / sunrise / sunset from the Weather agent
     events: list[dict]
     markets: list[dict]        # markets open on each day of the trip (from the place data)

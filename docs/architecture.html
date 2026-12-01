@@ -82,7 +82,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
   <header>
     <div class="eyebrow">MIS 556 · Group 14 · Saguaro</div>
     <h1>How Saguaro plans an Arizona trip</h1>
-    <p class="lede">A Streamlit app in front of a LangGraph workflow of 12 agents. The Planner decides what each message needs; a full plan runs through nine specialist agents and a Critic that can send the plan back for repair before the Concierge writes it up.</p>
+    <p class="lede">A Streamlit app in front of a LangGraph workflow of 13 agents. The Planner decides what each message needs; a full plan runs through ten specialist agents and a Critic that can send the plan back for repair before the Concierge writes it up.</p>
   </header>
 
   <figure>
@@ -92,7 +92,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <span><i class="sw opt"></i>Optional live service, off until its key is set</span>
     </div>
     <div class="scroll">
-    <svg class="arch" viewBox="0 0 1200 830" role="img" aria-label="Saguaro architecture: the traveler's browser talks to the Streamlit app, which sends each request into a LangGraph workflow. The Planner routes it to the full planning pipeline (Weather and Events, Attraction, Dining and Nightlife, Lodging, Live Info, Route, Car Rental, Budget, Critic, Concierge, with a repair loop from Critic back to Attraction up to twice), to the Tools node for quick edits, to Q&A, or answers small talk itself. Agents read a local place catalog and review index, and call GPT-4o with the traveler's key plus optional live services.">
+    <svg class="arch" viewBox="0 0 1200 830" role="img" aria-label="Saguaro architecture: the traveler's browser talks to the Streamlit app, which sends each request into a LangGraph workflow. The Planner routes it to the full planning pipeline (Weather, Events Scout, Attraction, Dining and Nightlife, Lodging, Live Info, Route, Car Rental, Budget, Critic, Concierge, with a repair loop from Critic back to Attraction up to twice), to the Tools node for quick edits, to Q&A, or answers small talk itself. Agents read a local place catalog and review index, and call GPT-4o with the traveler's key plus optional live services.">
       <defs>
         <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
         <marker id="ahl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah loop" d="M0 0 L10 5 L0 10 z"/></marker>
@@ -134,33 +134,33 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <!-- Pipeline row 1 -->
       <rect class="box" x="290" y="180" width="120" height="70" rx="8"/>
       <text class="t-name" x="350" y="207" text-anchor="middle">2 · Weather</text>
-      <text class="t-name" x="350" y="223" text-anchor="middle">&amp; Events</text>
-      <text class="t-sub" x="350" y="240" text-anchor="middle">heat, rain, games</text>
+      <text class="t-sub" x="350" y="225" text-anchor="middle">heat, rain, sunrise,</text>
+      <text class="t-sub" x="350" y="240" text-anchor="middle">day time slots</text>
 
       <rect class="box ai" x="440" y="180" width="120" height="70" rx="8"/>
-      <text class="t-name" x="500" y="207" text-anchor="middle">3 · Attraction</text>
-      <text class="t-sub" x="500" y="225" text-anchor="middle">things to do,</text>
-      <text class="t-sub" x="500" y="240" text-anchor="middle">picked with a reason</text>
+      <text class="t-name" x="500" y="207" text-anchor="middle">3 · Events</text>
+      <text class="t-name" x="500" y="223" text-anchor="middle">Scout</text>
+      <text class="t-sub" x="500" y="240" text-anchor="middle">searches the web</text>
 
       <rect class="box ai" x="590" y="180" width="120" height="70" rx="8"/>
-      <text class="t-name" x="650" y="207" text-anchor="middle">4 · Dining</text>
-      <text class="t-name" x="650" y="223" text-anchor="middle">&amp; Nightlife</text>
-      <text class="t-sub" x="650" y="240" text-anchor="middle">meals and bars</text>
+      <text class="t-name" x="650" y="207" text-anchor="middle">4 · Attraction</text>
+      <text class="t-sub" x="650" y="225" text-anchor="middle">things to do,</text>
+      <text class="t-sub" x="650" y="240" text-anchor="middle">picked with a reason</text>
 
-      <rect class="box" x="740" y="180" width="120" height="70" rx="8"/>
-      <text class="t-name" x="800" y="207" text-anchor="middle">5 · Lodging</text>
-      <text class="t-sub" x="800" y="225" text-anchor="middle">one hotel per city,</text>
-      <text class="t-sub" x="800" y="240" text-anchor="middle">within hotel budget</text>
+      <rect class="box ai" x="740" y="180" width="120" height="70" rx="8"/>
+      <text class="t-name" x="800" y="207" text-anchor="middle">5 · Dining</text>
+      <text class="t-name" x="800" y="223" text-anchor="middle">&amp; Nightlife</text>
+      <text class="t-sub" x="800" y="240" text-anchor="middle">meals and bars</text>
 
       <rect class="box" x="890" y="180" width="120" height="70" rx="8"/>
-      <text class="t-name" x="950" y="207" text-anchor="middle">6 · Live Info</text>
-      <text class="t-sub" x="950" y="225" text-anchor="middle">closed today?</text>
-      <text class="t-sub" x="950" y="240" text-anchor="middle">current hours</text>
+      <text class="t-name" x="950" y="207" text-anchor="middle">6 · Lodging</text>
+      <text class="t-sub" x="950" y="225" text-anchor="middle">one hotel per city,</text>
+      <text class="t-sub" x="950" y="240" text-anchor="middle">within hotel budget</text>
 
       <rect class="box" x="1040" y="180" width="120" height="70" rx="8"/>
-      <text class="t-name" x="1100" y="207" text-anchor="middle">7 · Route</text>
-      <text class="t-sub" x="1100" y="225" text-anchor="middle">order, times,</text>
-      <text class="t-sub" x="1100" y="240" text-anchor="middle">drive minutes</text>
+      <text class="t-name" x="1100" y="207" text-anchor="middle">7 · Live Info</text>
+      <text class="t-sub" x="1100" y="225" text-anchor="middle">closed today?</text>
+      <text class="t-sub" x="1100" y="240" text-anchor="middle">current hours</text>
 
       <line class="wire" x1="410" y1="215" x2="438" y2="215" marker-end="url(#ah)"/>
       <line class="wire" x1="560" y1="215" x2="588" y2="215" marker-end="url(#ah)"/>
@@ -171,39 +171,44 @@ td:first-child { font-weight: 600; white-space: nowrap; }
 
       <!-- Pipeline row 2 (right to left) -->
       <rect class="box" x="1040" y="340" width="120" height="70" rx="8"/>
-      <text class="t-name" x="1100" y="367" text-anchor="middle">8 · Car Rental</text>
-      <text class="t-sub" x="1100" y="385" text-anchor="middle">pickup, size, days,</text>
-      <text class="t-sub" x="1100" y="400" text-anchor="middle">estimated cost</text>
+      <text class="t-name" x="1100" y="367" text-anchor="middle">8 · Route</text>
+      <text class="t-sub" x="1100" y="385" text-anchor="middle">order, times,</text>
+      <text class="t-sub" x="1100" y="400" text-anchor="middle">drive minutes</text>
 
       <rect class="box" x="890" y="340" width="120" height="70" rx="8"/>
-      <text class="t-name" x="950" y="367" text-anchor="middle">9 · Budget</text>
-      <text class="t-sub" x="950" y="385" text-anchor="middle">totals by food,</text>
-      <text class="t-sub" x="950" y="400" text-anchor="middle">hotel, activities</text>
+      <text class="t-name" x="950" y="367" text-anchor="middle">9 · Car Rental</text>
+      <text class="t-sub" x="950" y="385" text-anchor="middle">pickup, size, days,</text>
+      <text class="t-sub" x="950" y="400" text-anchor="middle">estimated cost</text>
 
       <rect class="box" x="740" y="340" width="120" height="70" rx="8"/>
-      <text class="t-name" x="800" y="367" text-anchor="middle">10 · Critic</text>
-      <text class="t-sub" x="800" y="385" text-anchor="middle">scores 0–100,</text>
-      <text class="t-sub" x="800" y="400" text-anchor="middle">finds fixable issues</text>
+      <text class="t-name" x="800" y="367" text-anchor="middle">10 · Budget</text>
+      <text class="t-sub" x="800" y="385" text-anchor="middle">totals by food,</text>
+      <text class="t-sub" x="800" y="400" text-anchor="middle">hotel, activities</text>
 
-      <rect class="box ai" x="590" y="340" width="120" height="70" rx="8"/>
-      <text class="t-name" x="650" y="367" text-anchor="middle">11 · Concierge</text>
-      <text class="t-sub" x="650" y="385" text-anchor="middle">booking links,</text>
-      <text class="t-sub" x="650" y="400" text-anchor="middle">writes the plan</text>
+      <rect class="box" x="590" y="340" width="120" height="70" rx="8"/>
+      <text class="t-name" x="650" y="367" text-anchor="middle">11 · Critic</text>
+      <text class="t-sub" x="650" y="385" text-anchor="middle">scores 0–100,</text>
+      <text class="t-sub" x="650" y="400" text-anchor="middle">finds fixable issues</text>
+
+      <rect class="box ai" x="440" y="340" width="120" height="70" rx="8"/>
+      <text class="t-name" x="500" y="367" text-anchor="middle">12 · Concierge</text>
+      <text class="t-sub" x="500" y="385" text-anchor="middle">booking links,</text>
+      <text class="t-sub" x="500" y="400" text-anchor="middle">writes the plan</text>
 
       <line class="wire" x1="1040" y1="375" x2="1012" y2="375" marker-end="url(#ah)"/>
       <line class="wire" x1="890" y1="375" x2="862" y2="375" marker-end="url(#ah)"/>
       <line class="wire" x1="740" y1="375" x2="712" y2="375" marker-end="url(#ah)"/>
-      <text class="t-lab" x="725" y="368" text-anchor="middle">ok</text>
-
-      <rect class="pill" x="460" y="364" width="100" height="22" rx="11"/>
-      <text class="t-lab" x="510" y="379" text-anchor="middle">reply to app</text>
       <line class="wire" x1="590" y1="375" x2="562" y2="375" marker-end="url(#ah)"/>
+      <text class="t-lab" x="575" y="368" text-anchor="middle">ok</text>
 
-      <!-- Repair loop -->
-      <polyline class="wire loop" points="800,340 800,295 740,295"/>
-      <polyline class="wire loop" points="560,295 500,295 500,252" marker-end="url(#ahl)"/>
-      <rect class="pill loop" x="560" y="284" width="180" height="22" rx="11"/>
-      <text class="t-loop" x="650" y="299" text-anchor="middle">repair · up to 2 replans</text>
+      <rect class="pill" x="310" y="364" width="100" height="22" rx="11"/>
+      <text class="t-lab" x="360" y="379" text-anchor="middle">reply to app</text>
+      <line class="wire" x1="440" y1="375" x2="412" y2="375" marker-end="url(#ah)"/>
+
+      <!-- Repair loop: Critic straight back up to Attraction -->
+      <line class="wire loop" x1="650" y1="340" x2="650" y2="253" marker-end="url(#ahl)"/>
+      <rect class="pill loop" x="662" y="284" width="180" height="22" rx="11"/>
+      <text class="t-loop" x="752" y="299" text-anchor="middle">repair · up to 2 replans</text>
 
       <!-- Planner bus to short paths -->
       <polyline class="wire" points="130,250 130,572"/>
@@ -218,7 +223,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <text class="t-name" x="306" y="457">Tools</text>
       <text class="t-sub" x="356" y="457">edits the plan in place: swap, retime, add a game, hotels, book a car, weather</text>
       <rect class="box ai" x="290" y="490" width="540" height="44" rx="8"/>
-      <text class="t-name" x="306" y="517">12 · Q&amp;A</text>
+      <text class="t-name" x="306" y="517">13 · Q&amp;A</text>
       <text class="t-sub" x="380" y="517">answers from the plan, place data and review search (RAG)</text>
       <rect class="box" x="290" y="550" width="540" height="44" rx="8"/>
       <text class="t-name" x="306" y="577">Planner</text>
@@ -261,19 +266,19 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <text class="t-region" x="626" y="682">Outside services</text>
       <rect class="box ai" x="626" y="694" width="265" height="54" rx="7"/>
       <text class="t-name" x="640" y="716">OpenAI GPT-4o</text>
-      <text class="t-sub" x="640" y="736">traveler's own key, required to plan</text>
+      <text class="t-sub" x="640" y="736">+ web search · traveler's own key</text>
       <rect class="box opt" x="901" y="694" width="263" height="54" rx="7"/>
       <text class="t-name" x="915" y="716">Google Places</text>
       <text class="t-sub" x="915" y="736">live hours, closures, websites</text>
       <rect class="box opt" x="626" y="756" width="265" height="54" rx="7"/>
       <text class="t-name" x="640" y="778">Ticketmaster or SeatGeek</text>
-      <text class="t-sub" x="640" y="798">games, concerts and shows on your dates</text>
+      <text class="t-sub" x="640" y="798">used instead of web search if keyed</text>
       <rect class="box opt" x="901" y="756" width="263" height="54" rx="7"/>
       <text class="t-name" x="915" y="778">Tavily · TomTom</text>
       <text class="t-sub" x="915" y="798">pop-up food events · live traffic</text>
     </svg>
     </div>
-    <figcaption>Every message enters at the Planner. A new or changed trip runs the full pipeline left to right, then right to left; if the Critic finds a fixable problem (a closed stop, over budget, a day that runs late) it repairs the plan and sends it back through the specialists, at most twice. Quick edits, questions and small talk skip the pipeline.</figcaption>
+    <figcaption>Every message enters at the Planner. A new or changed trip runs the full pipeline left to right, then right to left, with the Events Scout searching the web for what's on during the trip; if the Critic finds a fixable problem (a closed stop, over budget, a day that runs late) it repairs the plan and sends it back through the specialists, at most twice. Quick edits, questions and small talk skip the pipeline.</figcaption>
   </figure>
 
   <div class="cols">
@@ -282,6 +287,7 @@ td:first-child { font-weight: 600; white-space: nowrap; }
       <ol class="steps">
         <li><b>The app collects the trip.</b> The start form (or a chat message) becomes one request, sent with the conversation's thread id.</li>
         <li><b>The Planner reads it.</b> GPT-4o pulls out cities, dates, party size, budgets, meals and day hours; plain rules cover the same when no model is available. It then picks one of four routes.</li>
+        <li><b>The Events Scout checks what's on.</b> It searches the web for games, concerts, festivals and pop-ups on the trip dates in each city, keeps only results with a date and a source link, and suggests the one that fits the traveler.</li>
         <li><b>Specialists fill the day.</b> Each agent owns its slots. Attraction and Dining search the place catalog and reviews, relax filters if nothing fits, and let GPT-4o pick one with a reason grounded in the data.</li>
         <li><b>Numbers are checked, not guessed.</b> Route, Car Rental and Budget use math only, so drive times and costs are never invented. The Critic scores budget, preferences, efficiency and feasibility out of 100.</li>
         <li><b>The Concierge hands it over.</b> It adds map, website and reservation links, the calendar file, and writes the plan day by day. The app shows it in chat, on the map and in the tabs.</li>
@@ -289,13 +295,14 @@ td:first-child { font-weight: 600; white-space: nowrap; }
     </section>
 
     <section>
-      <h2>The 12 agents</h2>
+      <h2>The 13 agents</h2>
       <div class="tablewrap">
       <table>
         <thead><tr><th>Agent</th><th>What it does</th><th>Uses</th></tr></thead>
         <tbody>
           <tr><td>Planner</td><td>Understands the message, routes it, builds the day skeleton</td><td><span class="tag ai">GPT-4o</span></td></tr>
-          <tr><td>Weather &amp; Events</td><td>Forecast or normals, heat and rain alerts, sunrise, games, markets, pop-ups</td><td><span class="tag">rules + APIs</span></td></tr>
+          <tr><td>Weather</td><td>Forecast or normals per city, heat and rain alerts, sunrise, the day's time slots</td><td><span class="tag">rules + API</span></td></tr>
+          <tr><td>Events Scout</td><td>Games, concerts, festivals, markets and pop-ups on your exact dates, each with a source link</td><td><span class="tag ai">GPT-4o + web search</span></td></tr>
           <tr><td>Attraction</td><td>Picks things to do that match interests, kids and energy level</td><td><span class="tag ai">GPT-4o + RAG</span></td></tr>
           <tr><td>Dining &amp; Nightlife</td><td>Breakfast, lunch, dinner and bars within the food budget</td><td><span class="tag ai">GPT-4o + RAG</span></td></tr>
           <tr><td>Lodging</td><td>One hotel per city near where the day ends</td><td><span class="tag">rules</span></td></tr>

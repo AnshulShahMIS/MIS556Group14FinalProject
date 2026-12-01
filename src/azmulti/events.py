@@ -5,6 +5,8 @@ year, so the agent always says "usual timing - check the official site" and neve
 """
 from __future__ import annotations
 
+import re
+
 # name, months (1-12), metro/city, interest tags, note
 EVENTS = [
     ("Cactus League spring training (MLB)", [2, 3], "Phoenix metro", ["sports"], "15 MLB teams play at 10 Phoenix-area ballparks; lawn seats are a budget favorite."),
@@ -49,14 +51,43 @@ def _matches_place(ev_place: str, city: str | None) -> bool:
     return False
 
 
+# venues renamed since the 2021 place data: today's name -> the name in our data
+RENAMED = {"footprint center": "Phoenix Suns Arena", "talking stick resort arena": "Phoenix Suns Arena",
+           "mortgage matchup center": "Phoenix Suns Arena", "desert diamond arena": "Gila River Arena"}
+
+
+def _venue_spot(venue: str | None, lat: float, lon: float) -> tuple[float, float] | None:
+    """Where a web-search event's venue is, from the place data: a place near the city sharing a distinctive word."""
+    if not venue:
+        return None
+    from .catalog import get_catalog
+    venue = next((old for new, old in RENAMED.items() if new in venue.lower()), venue)
+    generic = {"center", "centre", "theatre", "theater", "arena", "stadium", "park", "the", "and", "hall", "field", "club"}
+    words = {w for w in re.findall(r"[a-z0-9]+", venue.lower()) if len(w) > 3 and w not in generic}
+    if not words:
+        return None
+    for c in get_catalog().search(venue, center=(lat, lon), radius_km=50, k=8, reviews=False):
+        if len(words & set(re.findall(r"[a-z0-9]+", c["name"].lower()))) >= min(2, len(words)):
+            return c["lat"], c["lon"]
+    return None
+
+
 def live_events(lat: float, lon: float, start_date: str, days: int = 1, keyword: str | None = None,
-                radius_mi: int = 30) -> list[dict] | None:
-    """Real events (Ticketmaster, or SeatGeek) for the trip date(s); None when no key / API error."""
+                radius_mi: int = 30, city: str | None = None) -> list[dict] | None:
+    """Real events for the trip date(s): Ticketmaster, else SeatGeek, else GPT-4o web search on the traveler's own
+    OpenAI key (needs `city`). None when none of them is available / they all failed."""
     from datetime import datetime, timedelta
 
     from . import live
     start = datetime.fromisoformat(start_date).replace(tzinfo=live.AZ_TZ)
     evs = live.events(lat, lon, start, start + timedelta(days=days), radius_mi=radius_mi, keyword=keyword)
+    if evs is None and city:
+        found = live.web_events(city, start_date, days, keyword)
+        evs = [dict(e) for e in found["events"]] if found else None
+        for e in evs or []:
+            spot = _venue_spot(e.get("venue"), lat, lon)
+            if spot:
+                e["lat"], e["lon"] = spot
     if evs is None:
         return None
     for e in evs:
@@ -113,8 +144,9 @@ def markets_on(day_date, lat: float, lon: float, radius_km: float = 25.0, k: int
 
 
 def popups(city: str, start_date: str, days: int = 1) -> list[dict] | None:
-    """Pop-up restaurants, food truck nights and food festivals on the trip dates, from a web search (Tavily, with
-    sources). None when web search isn't set up. Results are only as good as what's been posted online."""
+    """Pop-up restaurants, food truck nights and food festivals on the trip dates, from a web search (Tavily if its key is
+    set, else GPT-4o web search on the traveler's key - the same search as the events, so no extra cost). None when
+    neither is available. Results are only as good as what's been posted online."""
     from datetime import date, timedelta
 
     from . import live
@@ -123,6 +155,7 @@ def popups(city: str, start_date: str, days: int = 1) -> list[dict] | None:
     when = f"{d0:%B} {d0.day}" + (f"-{d1.day}" if d1 != d0 and d1.month == d0.month else f" - {d1:%B} {d1.day}" if d1 != d0 else "")
     res = live.web_search(f"pop-up restaurant OR food truck event OR food festival in {city}, Arizona {when} {d0.year}", 5)
     if res is None:
-        return None
+        found = live.web_events(city, d0.isoformat(), days)
+        return list(found["food"]) if found else None
     return [{"name": r["title"], "url": r["url"], "note": r["content"][:220], "source": "web search", "checked": res["checked"]}
             for r in res.get("results") or [] if r.get("url")]

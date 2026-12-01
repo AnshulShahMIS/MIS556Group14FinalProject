@@ -27,12 +27,14 @@ from datetime import datetime
 import re
 
 from .. import events as EV
+from .. import live as LV
 from .. import weather as W
 from ..catalog import get_catalog, haversine_km
 from ..hours import DAYS, fmt_time
 from ..state import PlannerState, TripRequest
 from .concierge import concierge_node
 from .pipeline_runner import run_pipeline
+from .events_agent import events_node
 from .weather_agent import weather_node
 from ..units import dist, snip
 
@@ -190,7 +192,7 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "use_alt", "which": m.group(3)}
     if has_plan and (re.search(r"\b(add|fit in|include|go to|book)\b.*\b(event|game|concert|show|match|performance)\b", t)
                      or re.search(r"\badd the .+ to (my|the|our) (plan|day|itinerary)", t)) \
-            and any(e.get("source") in ("Ticketmaster", "SeatGeek") for e in state.get("events") or []):
+            and any(e.get("source") in LV.LIVE_SOURCES for e in state.get("events") or []):
         return {"cmd": "add_event"}
     if re.search(r"\b(menu|what do they serve|dishes|discounts?|official (web)?site|website|parking|park (at|near|there)|dress code|admission|"
                  r"entry fee|ticket prices?|how much (is|are|does) (it|tickets|admission|entry|parking)|happy hour|dog[- ]friendly|"
@@ -269,6 +271,7 @@ def h_options(state, cmd):
     base = copy.deepcopy(dict(state))
     if base.get("needs_skeleton") or not base.get("slots"):
         base.update(weather_node(base))
+        base.update(events_node(base))
     req0 = dict(base["request"])
     results = {}
     for tier, mult in (("budget", 0.6), ("balanced", 1.0), ("premium", 1.6)):
@@ -996,8 +999,8 @@ def h_markets(state, t: str) -> dict:
                   if found else [f"No farmers markets or swap meets are open near {city} on those days - most run on weekend mornings."])
     pops = EV.popups(city, d0.isoformat(), ndays) if re.search(r"pop[- ]?ups?|food trucks?|food festivals?|food events?", t) else "skip"
     if pops is None:
-        lines.append("\nPop-ups and food events change week to week and aren't in my data; with web search (a free Tavily key) "
-                     "turned on I can look them up for your dates.")
+        lines.append("\nPop-ups and food events change week to week and aren't in my data, and I couldn't search the web "
+                     "for them just now. Try again in a minute.")
     elif pops != "skip":
         lines += ["\n**Pop-ups & food events found online** (check each source):"] + [f"- [{e['name']}]({e['url']}) - {snip(e['note'], 140)}" for e in pops[:5]] \
             if pops else ["\nNothing posted online for those dates."]
@@ -1029,9 +1032,12 @@ def h_events(state, cmd):
     kw = next((w for w in ("suns", "diamondbacks", "cardinals", "mercury", "concert", "comedy", "jazz", "country", "rock",
                            "hip hop", "theater", "theatre", "broadway", "monster jam", "rodeo", "hockey", "soccer", "wwe")
                if w in t), None)
-    live_evs = EV.live_events(lat, lon, start, ndays, keyword=kw)
+    live_evs = EV.live_events(lat, lon, start, ndays, keyword=kw, city=city or "Phoenix")
     if live_evs:
-        lines = [f"**Live events near {city or 'Phoenix'} {span}** ({live_evs[0].get('source', 'live')}, checked just now):"]
+        src = live_evs[0].get("source", "live")
+        lines = [f"**Live events near {city or 'Phoenix'} {span}** "
+                 + ("(found by web search just now - check each link for the final time):" if src == "Web search"
+                    else f"({src}, checked just now):")]
         lines += [f"- [{e['name']}]({e['url']}) - {e['note']}" for e in live_evs[:10]]
         lines.append("\nSay *add the <event name> to my plan* to fit one into your day.")
         return {"answer": "\n".join(lines), "events": live_evs + (state.get("events") or [])[:0], "_did": f"{len(live_evs)} live events"}
@@ -1047,8 +1053,8 @@ def h_events(state, cmd):
     lines = [f"**Usually happening {where} in {mname}** (recurring events - check official sites for this year's dates):"]
     lines += [f"- **{e['name']}** ({e['where']}) - {e['note']}" for e in evs]
     lines.append("\nWant me to build a plan around one of these?")
-    if not __import__("azmulti.live", fromlist=["status"]).status()["Live events"]:
-        lines.append("*(Add a free SEATGEEK_CLIENT_ID or TICKETMASTER_API_KEY to the app for real dates, venues and ticket links.)*")
+    if live_evs is not None:
+        lines.append("*(I also searched the web for games, concerts and shows on those exact dates and found none posted yet.)*")
     return {"answer": "\n".join(lines), "_did": f"{len(evs)} events in {mname}"}
 
 
@@ -1057,10 +1063,9 @@ def h_add_event(state, cmd):
     if (e := ensure_plan(state)):
         return {"answer": e}
     t = state["user_message"].lower()
-    evs = [e for e in state.get("events") or [] if e.get("source") in ("Ticketmaster", "SeatGeek")]
+    evs = [e for e in state.get("events") or [] if e.get("source") in LV.LIVE_SOURCES]
     if not evs:
-        return {"answer": "I don't have live events for this plan yet. Ask *what events are on that day?* first "
-                          "(needs a free SeatGeek or Ticketmaster key in the app settings)."}
+        return {"answer": "I don't have live events for this plan yet. Ask *what events are on that day?* first."}
     def score(e):  # noqa: E306
         words = {w for w in re.findall(r"[a-z0-9]+", (e["name"] or "").lower()) if len(w) > 2}
         return len(words & set(re.findall(r"[a-z0-9]+", t)))

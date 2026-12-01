@@ -337,9 +337,9 @@ def template_answer(state: PlannerState) -> str:
         live_srcs.append(f"live Google Places check ({checked[0]})")
     if any(s.get("traffic") for s in pay["stops"]):
         live_srcs.append("TomTom traffic")
-    src = next((e["source"] for e in state.get("events") or [] if e.get("source") in ("Ticketmaster", "SeatGeek")), None)
+    src = next((e["source"] for e in state.get("events") or [] if e.get("source") in __import__("azmulti.live", fromlist=["LIVE_SOURCES"]).LIVE_SOURCES), None)
     if src:
-        live_srcs.append(f"{src} events")
+        live_srcs.append("events found by web search" if src == "Web search" else f"{src} events")
     lines += ["", "**Good to know**"] + [f"- {n}" for n in notes] + [
         "- Sources: Google Maps listings (2021 snapshot) and TripAdvisor rankings/review summaries gathered Nov 2026"
         + (f"; {', '.join(live_srcs)}" if live_srcs else "") + ". "

@@ -20,7 +20,7 @@ methods from our midterm milestone.
 | What | Where |
 |---|---|
 | The web app (all pages) | [`app.py`](app.py) |
-| The 12 agents and the LangGraph workflow | [`src/azmulti/graph.py`](src/azmulti/graph.py), [`src/azmulti/agents/`](src/azmulti/agents) |
+| The 13 agents and the LangGraph workflow | [`src/azmulti/graph.py`](src/azmulti/graph.py), [`src/azmulti/agents/`](src/azmulti/agents) |
 | Method 1 - MiniLM embeddings | [`src/azmulti/embeddings.py`](src/azmulti/embeddings.py), [`src/azmulti/catalog.py`](src/azmulti/catalog.py) |
 | Method 2 - GPT-4o prompts and personas | [`src/azmulti/prompts.py`](src/azmulti/prompts.py), [`src/azmulti/state.py`](src/azmulti/state.py) |
 | Method 3 - RAG over real reviews | [`src/azmulti/reviews_index.py`](src/azmulti/reviews_index.py), [`src/azmulti/agents/concierge.py`](src/azmulti/agents/concierge.py) |
@@ -35,7 +35,7 @@ methods from our midterm milestone.
 ## The agents
 
 ```
- user ──> PLANNER ──┬─ new plan / edit / revise ──> WEATHER & EVENTS ──> ATTRACTION ──> DINING & NIGHTLIFE ──> LODGING ──> LIVE INFO ──> ROUTE ──> CAR RENTAL ──> BUDGET ──> CRITIC ─┬─> CONCIERGE ──> answer
+ user ──> PLANNER ──┬─ new plan / edit / revise ──> WEATHER ──> EVENTS SCOUT ──> ATTRACTION ──> DINING & NIGHTLIFE ──> LODGING ──> LIVE INFO ──> ROUTE ──> CAR RENTAL ──> BUDGET ──> CRITIC ─┬─> CONCIERGE ──> answer
  (GPT-4o            │                                                       ^                                                              │
   structured        │                                                       └──────────────── repair (≤ 2 replans) <──────────────────────┘
   output +          ├─ tools ──> CONCIERGE TOOLS (options, compare, nearby, add/remove, book+approve, favorites, memory, vote, ...) ──> answer
@@ -46,8 +46,9 @@ methods from our midterm milestone.
 | Agent | Job | GenAI method |
 |---|---|---|
 | **Car Rental** (`agents/rental_agent.py`) | When the traveler needs a rental car ("we need a rental car", or *Rental car* under Getting around): picks the pickup (nearest airport, e.g. PHX, TUS, FLG, or a rental office from the place data), how many cars and what size (economy / midsize / SUV / minivan, from the group, kids, trailheads and distance), the days and an estimated cost (labelled as an estimate). The Budget agent adds it per person; the Bookings tab shows the car with a **Book on Kayak** button (airport and dates pre-filled) and **Mark as booked**, chat understands "book a rental car" / "we booked the car", and the Checklist gets "Book a rental car" two weeks ahead. Nothing is booked by the app. | 4 |
-| **Weather & Events** (`agents/weather_agent.py`) | Live Open-Meteo forecast (≤ 14 days) or climate normals, heat/rain/cold alerts, sunrise/sunset (NOAA equations), recurring local events; builds the day skeleton around them. | 4 (tool) |
-| **Live Info** (`agents/live_agent.py`) | Checks every chosen stop with Google Places: current hours, closures (replaced automatically), price, website, parking. Live events (Ticketmaster), traffic (TomTom) and web lookups (Tavily) plug into the other agents. | 3 (live retrieval), 4 |
+| **Weather** (`agents/weather_agent.py`) | Live Open-Meteo forecast (≤ 14 days) or climate normals, per city on multi-city trips, heat/rain/cold alerts, sunrise/sunset (NOAA equations); builds the day skeleton around them. | 4 (tool) |
+| **Events Scout** (`agents/events_agent.py`) | Finds what's on during the trip in every city, on the exact dates: Ticketmaster or SeatGeek when the app has their key, otherwise the OpenAI model with OpenAI's built-in **web search** on the traveler's own key (games, concerts, shows, festivals, food pop-ups). Keeps only results with a date inside the trip and a source link; one search per city stay, run in parallel and cached. Adds farmers markets open on each day, suggests the event that fits the traveler's interests, and *add the Suns game to my plan* puts it in at its real start time at the right arena. Falls back to recurring Arizona events by month. | 2, 3 (live retrieval), 4 (tool use) |
+| **Live Info** (`agents/live_agent.py`) | Checks every chosen stop with Google Places: current hours, closures (replaced automatically), price, website, parking. Traffic (TomTom) and web lookups (Tavily) plug into the other agents. | 3 (live retrieval), 4 |
 | **Concierge tools** (`agents/tools.py`) | Everything conversational after a plan: budget/balanced/premium options, compare, alternatives, nearby, add/remove stops, booking with approval + reservation list, favorites, feedback learning, memory, events, weather, share, cost split, budget reallocation, transport mode, group vote. | 2, 3, 4 |
 | **Planner** (`agents/planner.py`) | Classifies the message (new plan, revision or question) and extracts a `TripRequest`: city, day, party, ages, budget, interests, cuisine, nightlife, accessibility. Lays out the day's stops and times. Heat rule: from May to September, outdoor stops move to 7 AM and afternoons stay indoors. | 2 (structured prompt + persona), 4 |
 | **Attraction** (`agents/specialists.py`) | Fills the activity stops with filtered semantic search, relaxing constraints step by step if nothing matches. GPT-4o picks one of the top candidates and gives a one-sentence reason based on the data. | 1, 2, 3 |
@@ -71,7 +72,7 @@ conversation, so a revision changes only the stops you asked about and keeps the
 | 1 | **Dense vector embeddings** (Sentence-Transformers `all-MiniLM-L6-v2`, CPU) | `embeddings.py`, `catalog.py` | Turns all 21,762 places (name, categories, description, review summary, amenities) **and** 57,424 real review quotes into 384-d vectors; every traveler request is embedded the same way and compared by cosine similarity. TF-IDF is kept as a baseline. |
 | 2 | **Prompt engineering & persona design** (GPT-4o, structured prompts) | `prompts.py`, `state.py`, `llm.py` | One persona per agent (Planner, specialists, Concierge, Q&A) with strict rules; GPT-4o fills Pydantic schemas (`Intake`, `TripRequest`, `Revision`, `Choice`). Each pick's reason must cite the retrieved data, including the retrieved review. Needs an OpenAI key; otherwise rule-based fallbacks run. |
 | 3 | **Retrieval-augmented generation** (top-k similarity retrieval) | `reviews_index.py`, `catalog.py`, `agents/concierge.py` | Top-k search over places **and over real review text**: the best-matching review re-ranks candidates and is attached to every pick ("A reviewer said ..."). The Concierge and Q&A agents write only from retrieved records plus the top-k retrieved reviews, and are told not to invent prices, hours or menus. |
-| 4 | **Agentic workflows & state orchestration** (LangGraph · tools and state) | `graph.py`, `agents/*`, `agents/tools.py` | LangGraph state machine: Planner → Weather & Events → Attraction → Dining → Lodging → Live Info → Route → Budget → Critic (repair loop) → Booking → Concierge, plus 25+ concierge tools. Agents choose filters (area, kids, access, price, hours) and re-rank across several steps; state and memory persist per thread. |
+| 4 | **Agentic workflows & state orchestration** (LangGraph · tools and state) | `graph.py`, `agents/*`, `agents/tools.py` | LangGraph state machine: Planner → Weather → Events Scout → Attraction → Dining → Lodging → Live Info → Route → Car Rental → Budget → Critic (repair loop) → Concierge, plus 40+ chat tools. Agents choose filters (area, kids, access, price, hours) and re-rank across several steps; state and memory persist per thread. |
 
 Ranking: `score = cosine + 0.5·best_review_match + 0.15·trust + 0.05·popularity − 0.10·distance/radius + 0.08·on_TripAdvisor`.
 `trust` is the Bayesian-average rating with a prior of 38 reviews at 4.28★, both taken from our midterm EDA.
@@ -161,7 +162,8 @@ feature uses the offline workbook data. **Preferences → Live information** sho
 | Key | What turns on | Where to get it | Cost |
 |---|---|---|---|
 | `GOOGLE_PLACES_API_KEY` | **Live Info agent**: current hours, open/closed (closed places are replaced automatically), price level, website, phone, parking, "takes reservations" for every chosen stop | console.cloud.google.com → enable **Places API (New)** → Credentials → API key (billing account required) | Monthly free usage, then pay per call; ~5 calls per plan, cached 24 h |
-| `TICKETMASTER_API_KEY` | Real concerts, games and shows on your date; *add the Suns game to my plan* | developer.ticketmaster.com → My Apps → Consumer Key | Free (5,000 calls/day) |
+| *(none - the traveler's own OpenAI key)* | **Events Scout** web search: games, concerts, shows, festivals and food pop-ups on the trip dates, each with its source link | Already there once the traveler adds their OpenAI key | A few cents per plan (one web search per city, cached 6 h) |
+| `TICKETMASTER_API_KEY` | Real concerts, games and shows on your date (used instead of web search); *add the Suns game to my plan* | developer.ticketmaster.com → My Apps → Consumer Key | Free (5,000 calls/day) |
 | `SEATGEEK_CLIENT_ID` | The same live games, concerts and shows from SeatGeek, used when there's no Ticketmaster key; *add the Suns game to my plan* | seatgeek.com/account/develop → create an app → Client ID | Free |
 | `TAVILY_API_KEY` | Web lookups with sources: menus, discounts, parking, admission, *summarize their website* | tavily.com → API key | Free tier (1,000 searches/month) |
 | `TOMTOM_API_KEY` | Drive times with live/predicted traffic and delay per leg | developer.tomtom.com → My API keys | Free tier (2,500 calls/day) |
