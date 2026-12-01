@@ -241,3 +241,30 @@ def test_general_questions_said_differently(q, expect):
 def test_sunset_spot_is_a_place_question():
     out = Planner().ask("Where's a good place to watch the sunset in Sedona?")
     assert out["intent"] == "question" and "Sedona" in out["answer"]
+
+
+# ---------------------------------------------------------------- booking a car, hotel options
+
+def test_book_a_car_in_chat():
+    p = Planner()
+    assert "plan" in p.ask("Can I book a rental car?")["answer"].lower()
+    p.ask("3 days in Tucson starting 2027-03-12 for 4 people, museums")
+    out = p.ask("Book a rental car")
+    assert p.state().get("rental") and "kayak.com/cars/TUS/2027-03-12/2027-03-14" in out["answer"]
+    p.ask("We booked the car")
+    assert next(i for i in p.checklist() if i["kind"] == "car")["done"]
+
+
+def test_multi_day_trips_get_hotels_with_options():
+    assert parse_request_rules("3 days in Tucson for 4").need_hotel
+    assert not parse_request_rules("2 days in Phoenix, we live here").need_hotel
+    p = Planner()
+    p.ask("3 days in Tucson starting 2027-03-12 for 4 people, museums")
+    hotels = [s for s in stops(p) if s["kind"] == "lodging"]
+    assert len(hotels) == 2 and hotels[0].get("alternatives")
+    assert "a room per night" in p.ask("Show me hotel options")["answer"]
+    p.ask("use option 2 for the hotel")
+    names = {s["place"]["name"] for s in stops(p) if s["kind"] == "lodging"}
+    assert len(names) == 1 and hotels[0]["place"]["name"] not in names  # every night switched
+    p.ask("We don't need a hotel")
+    assert not any(s["kind"] == "lodging" for s in stops(p))

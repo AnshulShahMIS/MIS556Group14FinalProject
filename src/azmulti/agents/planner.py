@@ -302,6 +302,13 @@ def parse_request_rules(text: str) -> TripRequest:
     r.halal = "halal" in t
     r.need_hotel = bool(m_nights) or bool(re.search(r"\b(hotel|motel|resort|place to stay|where to stay|stay overnight|overnight stay|lodging|"
                                   r"b&b|bed and breakfast|staycation|somewhere to sleep)\b", t))
+    # a trip of more than one day needs somewhere to sleep, unless they say they have one
+    no_hotel = re.search(r"\b(no hotel|don'?t need a hotel|without a hotel|we live (here|in)|i live (here|in)|locals?\b|"
+                         r"staying with|stay with (family|friends)|our (own )?(house|home|place|condo|airbnb|rv)|camping|day trips? from home)", t)
+    if r.days > 1 and not no_hotel:
+        r.need_hotel = True
+    elif no_hotel:
+        r.need_hotel = False
     if re.search(r"\bplan only:|\bonly plan\b|\bjust (plan|need)\b", t):
         r.needs_specified = True
         tail = t.split("plan only:", 1)[-1] if "plan only:" in t else t
@@ -335,6 +342,8 @@ def parse_request_rules(text: str) -> TripRequest:
                                                        r"arriv(?:e|ing) in)\s+(the\s+)?$", t[max(0, pos - 20):pos])]
         if len(named) >= 2 and dest:
             r.city = dest[0]
+    if r.days > 1 and not no_hotel:  # (now the trip length is known) more than one day = somewhere to sleep
+        r.need_hotel = True
     return r
 
 
@@ -853,7 +862,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
 
 PLAN_BOUND_CMDS = {"feedback", "transport", "add_stop", "nearby", "realloc", "budget", "favorite",
                    "alternatives", "use_alt", "book", "share", "vote", "remove", "distance", "retime", "closer",
-                   "relax", "more", "add_hotel", "no_hotel", "route_total", "not_in_plan"}
+                   "relax", "more", "add_hotel", "no_hotel", "route_total", "not_in_plan", "book_car"}
 
 
 def route_command(msg: str, state: PlannerState) -> dict | None:

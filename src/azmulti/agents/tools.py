@@ -113,6 +113,11 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "cancel_reservation"}
     if TOP_RX.search(t) and not re.search(r"\bplan (a|an|my|our)\b", t):
         return {"cmd": "top"}
+    car = re.search(r"\b(rental|rent a|car|cars|vehicle|suv|minivan)\b", t) and not re.search(r"\bcar seats?\b|\bown car\b", t)
+    if car and re.search(r"\b(i|we)('ve| have)? (just |already )?(booked|reserved|rented)\b|\bmark\b.*\b(booked|reserved)\b", t):
+        return {"cmd": "book_car", "booked": True}
+    if car and re.search(r"\b(book|reserve|rent|hire|where (can|do) (i|we) (get|book|rent))\b", t):
+        return {"cmd": "book_car"}
     if re.search(r"\b(i|we)('ve| have)? (just |already )?(booked|reserved)\b|\bmark\b.*\b(booked|reserved)\b|\bconfirmation (number|code|#)", t):
         return {"cmd": "mark_booked"}
     if re.search(r"\b(book|reserve|make a reservation|get (a )?table|get tickets|buy tickets)\b", t):
@@ -124,7 +129,8 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "compare"}
     removing = re.search(r"\b(remove|delete|get rid of|take out|cut out|cut|no need for|drop|skip|don'?t need|ditch|lose)\b", t) \
         or re.match(r"^no (breakfast|brunch|lunch|dinner|dessert|night out|drinks|bar|nightlife)\b", t)
-    if has_plan and removing and not re.search(r"\bhotel\b|\bcar\b|\brental\b", t):
+    if has_plan and removing and not re.search(r"\bcar\b|\brental\b", t) \
+            and not (re.search(r"\bhotel\b", t) and not any(s["kind"] == "lodging" for s in filled(state))):
         if find_stops(t, state):
             return {"cmd": "remove"}
         m = re.search(r"\b(breakfast|brunch|lunch|dinner|dessert|night out|drinks|bar|nightlife)\b", t)
@@ -148,8 +154,12 @@ def detect_command(text: str, state) -> dict | None:
         return {"cmd": "more"}
     if has_plan and re.search(r"\b(add|need|want|book|get|find)\b.*\b(a |an )?(hotel|place to stay|somewhere to stay|lodging|motel|resort)\b|"
                               r"(stay|staying) (the night|overnight)", t) \
-            and not any(s["kind"] == "lodging" for s in filled(state)) and not re.search(r"\bcheap", t):
+            and not any(s["kind"] == "lodging" for s in filled(state)) and not re.search(r"\bcheap", t) \
+            and not re.search(r"\b(don'?t|do not|no|won'?t|without|not)\b", t):
         return {"cmd": "add_hotel"}
+    if has_plan and re.search(r"\b(don'?t|do not|won'?t) need (a |the )?hotel|\bno hotel\b|without (a )?hotel", t) \
+            and not any(s["kind"] == "lodging" for s in filled(state)):
+        return {"cmd": "not_in_plan", "what": "hotel"}
     if has_plan and re.search(r"\b(cheaper|different|another|better|swap|change|replace)\b.*\bhotel\b|\bhotel\b.*\b(cheaper|swap)", t) \
             and not any(s["kind"] == "lodging" for s in filled(state)):
         return {"cmd": "no_hotel"}
@@ -169,7 +179,10 @@ def detect_command(text: str, state) -> dict | None:
     if m and state.get("options"):
         tier = {"cheap": "budget", "cheapest": "budget", "middle": "balanced", "fancy": "premium", "luxury": "premium"}.get(m.group(3), m.group(3))
         return {"cmd": "pick_option", "tier": tier}
-    if re.search(r"(other|more|different) (options|choices|places|picks) for|alternatives?\b|what else (is there )?for|backup", t):
+    if re.search(r"(other|more|different) (options|choices|places|picks) for|alternatives?\b|what else (is there )?for|backup", t) \
+            or (has_plan and re.search(r"\b(hotel|lodging|place to stay) (options|choices)|(other|more|different|cheaper|nicer) hotels\b|"
+                                       r"which hotels?|what hotels?|hotels? (can|could) (we|i) (choose|pick)", t)
+                and any(s["kind"] == "lodging" for s in filled(state))):
         return {"cmd": "alternatives"}
     m = re.search(r"\b(use|pick|take|choose|go with|switch to|swap (?:\w+ )?(?:to|for|with)) (the )?(first|second|third|1st|2nd|3rd|option \d|alternative \d|#\d)\b", t)
     if m and has_plan:
@@ -397,7 +410,8 @@ def h_alternatives(state, cmd):
             lines.append("- No saved alternatives; say *replace stop {i + 1}* for a fresh search.")
         for k, a in enumerate(alts, 1):
             d = haversine_km(s["place"]["lat"], s["place"]["lon"], a["lat"], a["lon"])
-            lines.append(f"{k}. {place_line(a, f' · {dist(d)} from current pick')}")
+            line = f"{k}. {place_line(a, f' · {dist(d)} from current pick')}"
+            lines.append(line.replace("/person", " a room per night") if s["kind"] == "lodging" else line)
     out = {"answer": "\n".join(lines) + "\n\nSay *use the second option for dinner* (or name the place) to swap.",
            "_did": f"alternatives for {len(idx[:3])} stop(s)"}
     if cmd.get("sort") == "cost":  # keep the refreshed alternatives so "use option 1" refers to this list
@@ -460,8 +474,14 @@ def _swap_to(state, i: int, new_place: dict, why: str) -> dict:
     target["reason"] = why
     target["alternatives"] = [a for a in target.get("alternatives", []) if a["id"] != new_place["id"]] + [
         {k: old.get(k) for k in ("id", "name", "city", "rating", "n_reviews", "cost_pp", "bayes_rating", "lat", "lon", "url")}]
+    same_hotel = []
+    if target["kind"] == "lodging":  # switching hotels switches every night of that stay
+        for s in st["slots"]:
+            if s is not target and s["kind"] == "lodging" and (s.get("place") or {}).get("id") == old["id"]:
+                s["place"], s["reason"] = new_place, why
+                same_hotel.append(s)
     for s in st["slots"]:
-        s["locked"] = s is not target
+        s["locked"] = s is not target and s not in same_hotel
     st["trace"] = state.get("trace", [])
     st = run_pipeline(st, refill=False)
     return st
@@ -1515,6 +1535,34 @@ def h_add_hotel(state, cmd):
     return out
 
 
+def h_book_car(state, cmd):
+    """'Book a rental car': add one if the plan has none, then where to book it (Kayak, pre-filled). Nothing is booked
+    by the app; 'we booked the car' ticks it off the Checklist."""
+    if (e := ensure_plan(state)):
+        return {"answer": e + " Once there's a plan, say *book a rental car* and I'll add one with a booking link."}
+    out = {}
+    rc = state.get("rental")
+    if not rc:
+        out = h_transport({**state, "user_message": "we need a rental car"}, {"cmd": "transport"})
+        rc = out.get("rental")
+        if not rc:
+            return {"answer": "I couldn't set up a rental car for this plan - try *we need a rental car*.", "_did": "no rental"}
+    if cmd.get("booked"):
+        return {**{k: v for k, v in out.items() if k not in ("answer", "_did")},
+                "answer": "Great - I've marked the rental car as booked on your Checklist. Remember your license and the credit "
+                          "card you booked with at pickup.", "_did": "rental car marked booked"}
+    where = f"at **{rc['airport']} airport**" if rc.get("airport") else f"in **{rc['pickup_city']}**"
+    lead = ("Added a rental car to your plan. " if out else "") + (
+        f"**Your rental car:** {rc['cars']} {rc['size']}{'s' if rc['cars'] > 1 else ''}, pick up {where}"
+        + (f" on {rc['pickup_date']}, return {rc['return_date']}" if rc.get("pickup_date") else "")
+        + f", about ${rc['total']:.0f} before gas (${rc['per_person']:.0f} each).\n\n"
+        + f"**[Book it on Kayak]({rc['link']})** - it compares the rental companies with your airport and dates filled in. "
+          "I don't book it myself; once you have, say *we booked the car* (or use **Mark as booked** in the Bookings tab) "
+          "and I'll tick it off your Checklist.")
+    keep = {k: v for k, v in out.items() if k not in ("answer", "_did")}
+    return {**keep, "answer": lead, "_did": f"rental car link ({'added' if out else 'existing'})"}
+
+
 def h_not_in_plan(state, cmd):
     what = cmd.get("what", "that")
     return {"answer": f"There's no {what} in your plan, so there's nothing to take out. Anything else you'd like to change?",
@@ -1552,7 +1600,7 @@ HANDLERS = {"options": h_options, "pick_option": h_pick_option, "compare": h_com
             "memory": h_memory, "events": h_events, "weather": h_weather, "share": h_share, "budget": h_budget,
             "realloc": h_realloc, "transport": h_transport, "vote": h_vote, "remove": h_remove, "distance": h_distance,
             "add_event": h_add_event, "lookup": h_lookup, "reviews": h_reviews, "retime": h_retime, "closer": h_closer,
-            "relax": h_relax, "more": h_more, "add_hotel": h_add_hotel, "no_hotel": h_no_hotel, "not_in_plan": h_not_in_plan, "route_total": h_route_total}
+            "relax": h_relax, "more": h_more, "add_hotel": h_add_hotel, "no_hotel": h_no_hotel, "not_in_plan": h_not_in_plan, "book_car": h_book_car, "route_total": h_route_total}
 
 
 def apply_votes(state: dict, choices: dict[str, str]) -> dict:

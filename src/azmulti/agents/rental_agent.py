@@ -61,7 +61,7 @@ def plan_rental(req: dict, route: dict | None, start: str | None, catalog=None) 
     if last and last != city and AIRPORTS.get(last) != airport:
         notes.append(f"Return it where you picked it up - dropping off in {last} instead usually costs extra.")
     notes.append("Most companies want a credit card and a driver 25 or older (younger drivers pay a daily fee).")
-    if req.get("kids"):
+    if req.get("kids") or req.get("has_kids"):
         notes.append("Ask for car seats when booking, or bring your own.")
     return {"needed": True, "cars": cars, "size": size, "fits": fits, "seats": seats, "days": days,
             "pickup_city": city, "airport": airport, "pickup_date": d0.isoformat() if d0 else None,

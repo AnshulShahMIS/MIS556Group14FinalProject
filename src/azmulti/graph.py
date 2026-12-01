@@ -212,6 +212,10 @@ class Planner:
             self.trip_id = None
         if any(s.get("place") for s in out.get("slots") or []):
             self.save_trip()  # keep My trips up to date with the current plan
+            if any("rental car marked booked" in (t.get("did") or "") for t in out.get("trace") or []):
+                item = next((i for i in self.checklist() if i["kind"] == "car"), None)
+                if item:
+                    self.set_check(item["id"], True)  # "we booked the car" ticks it off the Checklist
         if self.shared_code and out.get("slots"):  # collaborative editing: publish the new version
             rec = shared.save(self.shared_code, out, editor=self.display_name)
             self.shared_version = rec["version"]

@@ -1553,6 +1553,75 @@ def trip_panel(st_: dict):
     trip_details(st_, req, b, stops, day_txt)
 
 
+def hotel_options(st_: dict):
+    """Bookings tab: each hotel in the plan, with other hotels from the place data to switch to in one click."""
+    stops = [s for s in st_.get("slots") or [] if s.get("place")]
+    seen = set()
+    for n, s in enumerate(stops, 1):
+        if s["kind"] != "lodging" or s["place"]["id"] in seen:
+            continue
+        seen.add(s["place"]["id"])
+        p = s["place"]
+        nights = sum(1 for x in stops if x["kind"] == "lodging" and x["place"]["id"] == p["id"])
+        with card():
+            st.markdown(md(f":material/hotel: **Where you'll stay: {p['name']}** ({p.get('city', '')})  \n"
+                           f"{I['star']} {(p.get('rating') or 0):.1f} ({int(p.get('n_reviews') or 0):,} reviews) · "
+                           f"about ${p.get('cost_pp') or 0:.0f} a room per night (${s.get('cost_pp') or 0:.0f} per person) · "
+                           f"{nights} night{'s' if nights > 1 else ''}"))
+            alts = [a for a in s.get("alternatives") or [] if a.get("id") != p["id"]][:3]
+            if alts:
+                st.caption("Other hotels nearby from the place data:")
+                for k, a in enumerate(alts, 1):
+                    cc = st.columns([5, 1.3], vertical_alignment="center")
+                    cc[0].markdown(md(f"**{a['name']}** ({a.get('city', '')}) · {I['star']} {(a.get('rating') or 0):.1f} "
+                                      f"({int(a.get('n_reviews') or 0):,}) · ~${a.get('cost_pp') or 0:.0f} a room per night"))
+                    if cc[1].button("Stay here", key=f"hotalt{n}-{k}", use_container_width=True):
+                        act(f"use option {k} for stop {n}", f"Now staying at {a['name']}")
+            else:
+                st.caption("No other hotels close by in the data - say *find a cheaper hotel* to look further out.")
+
+
+def rental_card(st_: dict, req: dict):
+    """Bookings tab: the rental car the Car Rental agent picked, with where to book it - or the option to add one."""
+    rc = st_.get("rental")
+    with card():
+        if not rc:
+            c = st.columns([4, 1.6], vertical_alignment="center")
+            c[0].markdown(md(":material/directions_car: **Need a rental car?**  \nIf you're flying in, I'll pick the car size for "
+                             "your group, the pickup airport and dates, add the cost to your budget and give you a link to book it."))
+            if c[1].button("Add a rental car", key="add_rental", icon=":material/add:", use_container_width=True):
+                act("we need a rental car", "Rental car added")
+            return
+        item = next((i for i in ss.planner.checklist() if i["kind"] == "car"), None)
+        done = bool(item and item["done"])
+        where = f"at {rc['airport']} airport" if rc.get("airport") else f"in {rc.get('pickup_city', '')}"
+        dates = ""
+        if rc.get("pickup_date"):
+            d0, d1 = (datetime.fromisoformat(rc["pickup_date"]), datetime.fromisoformat(rc["return_date"] or rc["pickup_date"]))
+            dates = f" · {d0:%a, %b} {d0.day} - {d1:%a, %b} {d1.day}"
+        top = st.columns([4, 1.4])
+        top[0].markdown(md(f":material/directions_car: **Rental car: {rc['cars']} {rc['size']}{'s' if rc['cars'] > 1 else ''}**  \n"
+                           f"Pick up {where}{dates} · about ${rc['total']:.0f} before gas (${rc['per_person']:.0f} each) · "
+                           f"fits {rc.get('fits', '')}"))
+        top[1].markdown(":green-badge[Booked]" if done else ":violet-badge[Not booked yet]")
+        if not done:
+            st.caption("Kayak compares the rental companies with your airport and dates filled in - book there, then mark it "
+                       "as booked here. " + " ".join(rc.get("notes") or []))
+            b = st.columns([1.6, 1.2, 1])
+            if safe_url(rc.get("link")):
+                b[0].link_button("Book on Kayak", safe_url(rc["link"]), icon=":material/open_in_new:", type="primary",
+                                 use_container_width=True)
+            if item and b[1].button("Mark as booked", key="car_booked", icon=I["check"], use_container_width=True):
+                ss.planner.set_check(item["id"], True)
+                st.toast("Rental car marked as booked", icon=I["check"])
+                st.rerun()
+            if b[2].button("No car", key="car_remove", use_container_width=True, help="We have our own car"):
+                act("we have our own car", "Rental car removed")
+        elif item and st.button("Not booked after all", key="car_unbook", type="tertiary"):
+            ss.planner.set_check(item["id"], False)
+            st.rerun()
+
+
 def checklist_tab():
     """What to book or check before the trip, with 'do it by' dates, links and ticks."""
     from azmulti import checklist as CL
@@ -1606,6 +1675,8 @@ def trip_details(st_: dict, req: dict, b: dict, stops: list, day_txt: str):
             if st.button("Make the whole plan cheaper", icon=I["cheaper"]):
                 act("make it cheaper", "Trimmed the cost")
     with t_book:
+        hotel_options(st_)
+        rental_card(st_, req)
         res = st_.get("reservations") or []
         if not res:
             st.caption("No reservations yet. Use Reserve on a restaurant or hotel or Tickets on a paid activity, or say "
