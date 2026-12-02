@@ -22,7 +22,9 @@ def fake_http(url, *, method="GET", headers=None, body=None, timeout=8.0):
         q = body["textQuery"]
         name = q.split(",")[0]
         c = body["locationBias"]["circle"]["center"]
-        status = "CLOSED_PERMANENTLY" if CLOSED_NAME["name"] and name == CLOSED_NAME["name"] else "OPERATIONAL"
+        closed = CLOSED_NAME["name"] and q.startswith(CLOSED_NAME["name"] + ",")  # names can hold commas ("Snooze, an A.M. Eatery")
+        name = CLOSED_NAME["name"] if closed else name
+        status = "CLOSED_PERMANENTLY" if closed else "OPERATIONAL"
         return {"places": [{"displayName": {"text": name}, "businessStatus": status,
                             "location": {"latitude": c["latitude"], "longitude": c["longitude"]},
                             "regularOpeningHours": {"weekdayDescriptions": [

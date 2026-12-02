@@ -172,7 +172,8 @@ def fill_slot(slot: dict, slots: list[dict], i: int, req: dict, used: set[str], 
     radius = hop if chained else min(15.0 if req.get("transport") != "walking" else 5.0, req.get("radius_km", 30.0))
     base = dict(kind=kind, k=12, open_at=open_at, exclude=exclude,
                 hidden_gems=req.get("hidden_gems") or req.get("avoid_crowds"),
-                min_reviews=20 if kind != "attraction" else 10, min_cost=slot.get("min_cost"))
+                min_reviews=20 if kind != "attraction" else 10, min_cost=slot.get("min_cost"),
+                prefer_city=slot.get("city") or req.get("city"))
     min_rating = req.get("min_rating")
 
     # Relaxation ladder: strictest first. Each step records what was given up. A cost ceiling
@@ -192,8 +193,10 @@ def fill_slot(slot: dict, slots: list[dict], i: int, req: dict, used: set[str], 
         ("meal tag", dict(themes=themes, cuisines=cuisines, require=require, avoid=avoid, max_cost=cost, min_rating=min_rating, **near)),
         ("amenity tags", dict(themes=themes, cuisines=cuisines, require=keep, avoid=avoid, max_cost=cost, min_rating=min_rating, **near)),
         ("per-stop budget share", dict(themes=themes, cuisines=cuisines, require=keep, avoid=avoid, max_cost=tier_cost, min_rating=min_rating, **near)),
+        # a star rating the traveler asked for outranks staying close: widen the area before dropping it
+        ("wider area", dict(themes=themes, cuisines=cuisines, require=keep, avoid=avoid, max_cost=cost, min_rating=min_rating,
+                            center=center, radius_km=max(radius, 45))),
         ("rating", dict(themes=themes, cuisines=cuisines, require=keep, avoid=avoid, max_cost=tier_cost, **near)),
-        ("wider area", dict(themes=themes, cuisines=cuisines, require=keep, avoid=avoid, max_cost=cost, center=center, radius_km=max(radius, 45))),
         ("theme", dict(themes=None, cuisines=cuisines, require=[], avoid=avoid, max_cost=cost, center=center, radius_km=60)),
     ]
     if hard_cost is not None and slot.get("cost_ceiling_fallback"):

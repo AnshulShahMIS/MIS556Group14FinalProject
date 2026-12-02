@@ -44,9 +44,9 @@ Mean top-5 overlap (Jaccard) between travelers in the same city: **0.00** (0 = c
 | cuisine_match      |                1     |                 0.333 |
 | wheelchair_match   |                1     |                 1     |
 | filled             |                1     |                 1     |
-| quality            |               85.042 |                54.692 |
+| quality            |               84.2   |                54.692 |
 | within_budget      |                0.917 |                 0.5   |
-| drive_min          |               59.75  |                82.083 |
+| drive_min          |               62.833 |                82.083 |
 | replans            |                0.167 |                 0     |
 | grounded_in_review |                0.683 |                 0     |
 

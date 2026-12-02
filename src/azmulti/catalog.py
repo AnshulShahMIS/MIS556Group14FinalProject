@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from . import hours as H
-from .config import (QUIET_SINCE, CATALOG_PATH, CITY_CENTROIDS_PATH, EMBEDDINGS_PATH, W_DIST, W_POP, W_REV, W_SIM, W_TA,
+from .config import (QUIET_SINCE, CATALOG_PATH, CITY_CENTROIDS_PATH, EMBEDDINGS_PATH, W_CITY, W_DIST, W_POP, W_REV, W_SIM, W_TA,
                      W_TRUST)
 from .embeddings import get_embedder
 
@@ -163,7 +163,8 @@ class Catalog:
                avoid: list[str] | None = None, max_cost: float | None = None,
                open_at: tuple[int, int, int] | None = None, exclude: set[str] | None = None,
                hidden_gems: bool = False, min_reviews: int = 0, min_rating: float | None = None,
-               min_cost: float | None = None, reviews: bool = True, include_closed: bool = False) -> list[dict]:
+               min_cost: float | None = None, reviews: bool = True, include_closed: bool = False,
+               prefer_city: str | None = None) -> list[dict]:
         df = self.df
         m = np.ones(len(df), dtype=bool) if include_closed else ~df["likely_closed"].to_numpy(dtype=bool)
         if kind:
@@ -208,6 +209,8 @@ class Catalog:
                  + W_REV * rev)
         if center:
             score -= W_DIST * dist[idx] / max(radius_km, 1)
+        if prefer_city:  # a place in the city the traveler asked for beats one just across the border
+            score += W_CITY * (df.city.to_numpy()[idx] == prefer_city)
 
         order = idx[np.argsort(-score)]
         sims = dict(zip(idx, sim))

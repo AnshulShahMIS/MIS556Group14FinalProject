@@ -39,6 +39,7 @@ W_SIM, W_TRUST, W_POP, W_DIST, W_TA = 1.0, 0.15, 0.05, 0.10, 0.08
 # Places whose newest review is older than this are treated as likely closed (the data runs to late 2021;
 # a place with 2+ years of silence before that has almost always shut down, e.g. Camp Social, BLK Live).
 QUIET_SINCE = os.getenv("AZ_QUIET_SINCE", "2020-01-01")
+W_CITY = float(os.getenv("AZ_W_CITY", "0.10"))  # in the city the traveler named (15 km around Scottsdale reaches deep into Phoenix)
 W_REV = float(os.getenv("AZ_W_REV", "0.5"))  # Method 3: weight of the best matching real review (0 turns review retrieval off)
 
 # Routing assumptions (no live traffic API): straight-line distance x road factor.

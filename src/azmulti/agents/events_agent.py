@@ -73,12 +73,14 @@ def events_node(state: PlannerState) -> dict:
     _search_in_parallel(trip)
     months = {int(d["month"]) for d in (cond.get("by_day") or {}).values()} or {cond["month"]}
 
-    evs, live_evs, popups, markets = [], [], None, []
+    evs, live_evs, popups, markets, searched = [], [], None, [], False
     for city, d0, n in trip:
         lat, lon = cat.locate(city) or home
         month = date.fromisoformat(d0).month
         evs += [dict(e, city=city) for e in EV.events_for(month, city, req.get("interests"))]
-        live_evs += [dict(e, city=e.get("city") or city) for e in EV.live_events(lat, lon, d0, n, city=city) or []]
+        found = EV.live_events(lat, lon, d0, n, city=city)
+        searched = searched or found is not None  # None = no source available, [] = searched and found nothing
+        live_evs += [dict(e, city=e.get("city") or city) for e in found or []]
         got = EV.popups(city, d0, n)  # same search the events came from (no extra cost)
         if got is not None:
             popups = (popups or []) + got
@@ -111,7 +113,7 @@ def events_node(state: PlannerState) -> dict:
             notes.append("Happening around then (usual timing, check the official site for dates): "
                          + "; ".join(f"**{e['name']}** - {e['note']}" for e in evs[:3]))
         trace.append({"agent": "Events Scout", "via": "rules",
-                      "did": ("no live listings found for your dates; " if live_evs == [] or popups is not None else "")
+                      "did": ("no live listings found for your dates; " if searched else "")
                              + f"{len(evs)} recurring event(s) in month {', '.join(map(str, sorted(months)))}"})
     if markets:
         notes.append("Markets on your days: " + "; ".join(

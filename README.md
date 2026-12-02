@@ -74,7 +74,7 @@ conversation, so a revision changes only the stops you asked about and keeps the
 | 3 | **Retrieval-augmented generation** (top-k similarity retrieval) | `reviews_index.py`, `catalog.py`, `agents/concierge.py` | Top-k search over places **and over real review text**: the best-matching review re-ranks candidates and is attached to every pick ("A reviewer said ..."). The Concierge and Q&A agents write only from retrieved records plus the top-k retrieved reviews, and are told not to invent prices, hours or menus. |
 | 4 | **Agentic workflows & state orchestration** (LangGraph · tools and state) | `graph.py`, `agents/*`, `agents/tools.py` | LangGraph state machine: Planner → Weather → Events Scout → Attraction → Dining → Lodging → Live Info → Route → Car Rental → Budget → Critic (repair loop) → Concierge, plus 40+ chat tools. Agents choose filters (area, kids, access, price, hours) and re-rank across several steps; state and memory persist per thread. |
 
-Ranking: `score = cosine + 0.5·best_review_match + 0.15·trust + 0.05·popularity − 0.10·distance/radius + 0.08·on_TripAdvisor`.
+Ranking: `score = cosine + 0.5·best_review_match + 0.15·trust + 0.05·popularity − 0.10·distance/radius + 0.08·on_TripAdvisor + 0.10·in_requested_city` (15 km around Scottsdale reaches deep into Phoenix, so a place in the city the traveler named gets a small bonus).
 `trust` is the Bayesian-average rating with a prior of 38 reviews at 4.28★, both taken from our midterm EDA.
 
 ## Run it (Windows PowerShell)
@@ -191,7 +191,7 @@ is deployed (e.g. Streamlit Community Cloud) it works across phones. Memory prof
 | **Preference matching** with AI embeddings | Your words and every place are embedded with MiniLM; similar places rank first, and the agent's filters handle kids, accessibility, price and area | Part A below |
 | **Model evaluation:** Precision@5 and Recall@5 | `eval/evaluate.py` → `eval/results.md` | Part A below |
 | **Different attractions for each traveler's interests** | Travelers in the same city get different top 5 lists | Part C: 0% overlap |
-| **Business impact:** satisfaction, discovery, planning experience | Better-matched plans (quality 85 vs 55), stops open when you arrive (98% vs 72%), within budget (92% vs 50%), hidden gems mode, one-conversation planning with booking links | Part B below |
+| **Business impact:** satisfaction, discovery, planning experience | Better-matched plans (quality 84 vs 55), stops open when you arrive (98% vs 72%), within budget (92% vs 50%), hidden gems mode, one-conversation planning with booking links | Part B below |
 
 ## Results (offline mode, `eval/results.md`)
 
@@ -215,11 +215,11 @@ top 5. Most picks are backed by a matching real review.
 
 | | Multi-agent (ours) | Popularity baseline |
 |---|---|---|
-| Quality score (critic, /100) | **85.0** | 54.7 |
+| Quality score (critic, /100) | **84.2** | 54.7 |
 | Stops open at the scheduled time | **98%** | 72% |
 | Requested cuisine matched | **100%** | 33% |
 | Plans within budget (±5%) | **92%** | 50% |
-| Driving per plan (min) | **60** | 82 |
+| Driving per plan (min) | **63** | 82 |
 | Stops whose "why" cites a matching real review | **68%** | 0% |
 
 ## Limitations (worth saying in the presentation)
