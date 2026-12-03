@@ -942,10 +942,18 @@ def prefs_dialog():
         st.caption("You're not signed in, so nothing is kept after you leave. Sign in (top right) to keep your preferences, "
                    "favorites and trips for next time.")
     c1, c2 = st.columns(2)
-    if c1.button("What do you remember?", use_container_width=True):
-        ask("what do you remember about me?")
-        ss["_goto"] = "plan"
-        st.rerun()
+    if c1.button("What do you remember?", use_container_width=True, icon=":material/psychology:"):
+        ss["_show_memory"] = not ss.get("_show_memory")  # shown right here; the dialog stays open
+    if ss.get("_show_memory"):
+        from azmulti.agents.tools import h_memory
+        mem = h_memory({"profile": ss.planner.profile, "user_message": ""}, {"action": "show"})["answer"]
+        trips = len(ss.planner.trips or [])
+        with st.container(border=True):
+            st.markdown("**What I remember about you**")
+            st.markdown(md(mem.replace("\n\nSay *forget me* to delete all of it.", "")
+                           + f"\n- Saved trips: {trips}"))
+            st.caption("This shapes your next plans (for example, cuisines you like come up first). "
+                       "*Forget my preferences and trips* deletes all of it.")
     if c2.button("Forget my preferences and trips", icon=I["remove"], use_container_width=True):
         ss.planner.forget()
         st.toast("Deleted what I'd learned about you and your saved trips.", icon=I["check"])
