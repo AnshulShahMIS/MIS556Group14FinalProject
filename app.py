@@ -355,6 +355,7 @@ import pandas as pd  # noqa: E402
 import pydeck as pdk  # noqa: E402
 
 from azmulti import accounts, live, llm, shared  # noqa: E402
+from azmulti import sports as SP  # noqa: E402
 from azmulti.agents.concierge import web_links  # noqa: E402
 from azmulti.catalog import get_catalog  # noqa: E402
 from azmulti.changes import diff_plans, record  # noqa: E402
@@ -1535,14 +1536,20 @@ def stop_card(n: int, s: dict, st_: dict, res_by: dict, nstops: int):
             badges.append(":orange-badge[Check hours]")
         if p["id"] in res_by:
             badges.append(":green-badge[Booked]" if res_by[p["id"]]["status"] == "booked" else ":violet-badge[Reservation requested]")
-        c[1].markdown(md(f"**{n}. {p['name']}** " + " ".join(badges)))
+        ev = s.get("event") or {}
+        title = f"{ev['name']} · {ev.get('venue') or p['name']}" if ev.get("source") == "Team schedule" else p["name"]
+        c[1].markdown(md(f"**{n}. {title}** " + " ".join(badges)))
         cost = f"~${s['cost_pp']:.0f}" + (" a night" if s["kind"] == "lodging" else "") if s.get("cost_pp") else "free"
         c[1].caption(md(f"{s['label']} · {kind_label} · {(p.get('rating') or 0):.1f}★ ({int(p.get('n_reviews') or 0):,}) · {cost}"
                         + (f" · {p.get('city')}" if p.get("city") else "")))
         if s.get("reason"):
             c[1].caption(md(snip(s["reason"], 140)))
         bookable = s["kind"] != "attraction" or s.get("cost_pp")
-        if bookable:
+        game_url = safe_url((s.get("event") or {}).get("url")) if (s.get("event") or {}).get("source") == "Team schedule" else None
+        if game_url:
+            c[2].link_button("Buy tickets", game_url, type="primary", icon=":material/confirmation_number:",
+                             use_container_width=True, help="The team's official ticket page")
+        elif bookable:
             if c[2].button("Tickets" if s["kind"] == "attraction" else "Reserve", key=f"bk{n}", type="primary",
                            use_container_width=True,
                            help={"lodging": "Reserve a room", "attraction": "Get tickets or book a tour"}.get(s["kind"], "Reserve a table")):
@@ -1863,6 +1870,13 @@ def checklist_item(it: dict, today):
             c[2].link_button(it.get("link_label") or "Open", it["link"], use_container_width=True)
 
 
+def trip_cities(st_: dict) -> list[str]:
+    req, cond = st_.get("request") or {}, st_.get("conditions") or {}
+    by_day = cond.get("by_day") or {}
+    return list(dict.fromkeys([v["city"] for _, v in sorted(by_day.items(), key=lambda kv: int(kv[0]))]
+                              or req.get("same_day_cities") or [req.get("city")]))
+
+
 def events_tab(st_: dict):
     """Games, concerts and shows; markets open on each day; pop-ups and food events (when web search is on)."""
     from azmulti import live as LV
@@ -1872,9 +1886,23 @@ def events_tab(st_: dict):
     live_on = any(e.get("source") in LV.LIVE_SOURCES for e in evs)
     if not evs:
         st.caption("No events found for your dates.")
-    for e in evs[:8]:
+    for k, e in enumerate(evs[:8]):
+        if e.get("source") == "Team schedule" and safe_url(e.get("url")):  # a home game: straight to the official ticket page
+            c = st.columns([5, 1.4], vertical_alignment="center")
+            c[0].markdown(md(f"**{e['name']}** - {e['note']}"))
+            c[1].link_button("Buy tickets", safe_url(e["url"]), icon=":material/confirmation_number:", use_container_width=True,
+                             help="The team's official ticket page")
+            continue
         st.markdown(md(f"- **{e['name']}** - {e['note']}" + (f" ([tickets]({safe_url(e.get('url'))}))" if safe_url(e.get("url")) else "")))
-    if live_on and any(e.get("source") == "Web search" for e in evs[:8]):
+    if any(e.get("source") == "Team schedule" for e in evs[:8]):
+        st.caption("Home games from the teams' 2026-27 schedules (Arizona time). Times can change for TV - check the team's "
+                   "site before you go. Diamondbacks games aren't listed because of the MLB lockout.")
+    cals = list(dict.fromkeys(SP.city_calendar(c) for c in trip_cities(st_) if SP.city_calendar(c)))
+    if cals:
+        with st.container(horizontal=True, gap="small"):
+            for name, url in cals:
+                st.link_button(f"More on {name}", url, icon=":material/event:", help="The city's official events calendar")
+    if any(e.get("source") == "Web search" for e in evs[:8]):
         st.caption("Found by a web search for your dates - check each link for the final time and tickets.")
     if not live_on:
         st.caption("These are events that usually happen this time of year." + (

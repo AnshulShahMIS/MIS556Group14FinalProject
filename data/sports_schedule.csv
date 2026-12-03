@@ -1,0 +1,72 @@
+# Home games, 2026-27 seasons, from ESPN team schedule pages read 2026-12-03 (times converted to Arizona time;
+# blank = time not announced). Teams can be added here; the team list is in src/azmulti/sports.py.
+team,date,time_az,opponent
+suns,2026-12-10,19:00,Oklahoma City
+suns,2026-12-12,19:00,Minnesota
+suns,2026-12-14,19:00,Atlanta
+suns,2026-12-23,19:00,Indiana
+suns,2026-12-28,19:00,Golden State
+suns,2026-12-30,19:00,Philadelphia
+suns,2026-12-31,19:00,New York
+suns,2027-01-02,19:00,Sacramento
+suns,2027-01-04,19:00,Boston
+suns,2027-01-10,17:00,Chicago
+suns,2027-01-20,19:00,Memphis
+suns,2027-01-22,19:00,Utah
+suns,2027-01-24,14:00,Utah
+suns,2027-02-03,19:00,Cleveland
+suns,2027-02-05,19:00,Houston
+suns,2027-02-08,19:30,Los Angeles
+suns,2027-02-10,19:00,Detroit
+suns,2027-02-27,19:00,New Orleans
+suns,2027-03-01,19:30,Washington
+suns,2027-03-03,19:00,Brooklyn
+suns,2027-03-05,19:00,Minnesota
+suns,2027-03-19,19:30,Miami
+suns,2027-03-21,14:00,Portland
+suns,2027-03-23,20:00,Oklahoma City
+suns,2027-03-24,19:00,Oklahoma City
+suns,2027-03-26,19:00,Milwaukee
+suns,2027-03-28,18:00,Toronto
+suns,2027-04-02,19:00,Denver
+suns,2027-04-09,19:00,Memphis
+cardinals,2026-12-06,14:05,Philadelphia
+cardinals,2026-12-20,14:05,New York
+cardinals,2027-01-03,14:05,Las Vegas
+arizona_mbb,2026-12-12,12:30,Tennessee Tech
+arizona_mbb,2026-12-21,19:00,Northern Illinois
+arizona_mbb,2026-12-28,19:00,Incarnate Word
+arizona_mbb,2027-01-06,19:00,UCF
+arizona_mbb,2027-01-12,21:00,BYU
+arizona_mbb,2027-01-16,16:00,Arizona State
+arizona_mbb,2027-01-26,20:00,Utah
+arizona_mbb,2027-02-06,,Houston
+arizona_mbb,2027-02-08,19:00,TCU
+arizona_mbb,2027-02-20,,Kansas
+arizona_mbb,2027-02-27,12:00,Baylor
+arizona_mbb,2027-03-03,19:00,Colorado
+asu_mbb,2026-12-08,20:00,Mercer
+asu_mbb,2026-12-20,17:00,San Diego
+asu_mbb,2026-12-23,18:00,Idaho
+asu_mbb,2026-12-29,19:00,Southern Illinois
+asu_mbb,2027-01-02,20:00,BYU
+asu_mbb,2027-01-19,18:00,Kansas State
+asu_mbb,2027-01-23,18:00,Houston
+asu_mbb,2027-02-06,19:00,TCU
+asu_mbb,2027-02-13,18:00,Arizona
+asu_mbb,2027-02-19,20:00,Iowa State
+asu_mbb,2027-02-23,21:00,Utah
+asu_mbb,2027-03-02,20:30,Baylor
+gcu_mbb,2026-12-05,18:00,Santa Clara
+gcu_mbb,2026-12-08,19:00,Northwestern State
+gcu_mbb,2026-12-22,18:00,UMBC
+gcu_mbb,2026-12-29,18:00,Justice
+gcu_mbb,2027-01-05,20:30,UNLV
+gcu_mbb,2027-01-09,14:30,Wyoming
+gcu_mbb,2027-01-20,18:00,Hawai'i
+gcu_mbb,2027-01-26,20:30,Air Force
+gcu_mbb,2027-02-06,,New Mexico
+gcu_mbb,2027-02-13,14:00,Nevada
+gcu_mbb,2027-02-23,20:00,UTEP
+gcu_mbb,2027-02-26,21:00,San Jose State
+gcu_mbb,2027-03-06,13:00,UC Davis

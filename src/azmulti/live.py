@@ -46,7 +46,7 @@ def _key(name: str) -> str | None:
     return v or None
 
 
-LIVE_SOURCES = ("Ticketmaster", "SeatGeek", "Web search")  # events with a real date (not "usually in March")
+LIVE_SOURCES = ("Ticketmaster", "SeatGeek", "Web search", "Team schedule")  # events with a real date (not "usually in March")
 
 
 def web_events_on() -> bool:
@@ -254,10 +254,14 @@ def web_events(city: str, start, days: int = 1, keyword: str | None = None) -> d
     d1 = d0 + timedelta(days=max(1, int(days)) - 1)
     span = f"{d0:%A, %B} {d0.day}, {d0.year}" + ("" if d1 == d0 else f" to {d1:%A, %B} {d1.day}, {d1.year}")
     focus = f" Focus on: {keyword}." if keyword else ""
+    from . import sports
+    cal = sports.city_calendar(city)
+    where_to_look = (" Check the official team schedule pages (" + ", ".join(t["name"] for t in sports.TEAMS.values())
+                     + ")" + (f" and {cal[0]}'s events calendar ({cal[1]})" if cal else "") + " first.")
     prompt = (f"Where: {city}, Arizona, and places within about 30 miles. When: {span} (only these dates).{focus}\n"
-              "Find (1) games (NBA, NFL, MLB incl. spring training, NHL, WNBA, college), concerts, comedy, theater, festivals "
+              "Find (1) games (NBA, NFL, WNBA, college, soccer, hockey), concerts, comedy, theater, festivals "
               "and other ticketed or public events on those dates, and (2) pop-up restaurants, food truck nights, night "
-              "markets and food festivals on those dates.\n"
+              f"markets and food festivals on those dates.{where_to_look}\n"
               'Answer as JSON: {"events": [{"name": str, "date": "YYYY-MM-DD", "time": "HH:MM" 24-hour or null, "venue": str, '
               '"city": str, "category": "Sports"|"Music"|"Arts & Theatre"|"Comedy"|"Festival"|"Family"|"Other", '
               '"price_from": number or null, "url": str}], "food": [{"name": str, "date": "YYYY-MM-DD", "end_date": '

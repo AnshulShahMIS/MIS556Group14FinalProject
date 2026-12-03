@@ -123,6 +123,11 @@ def parse_request_rules(text: str) -> TripRequest:
         r.weekday = (now.weekday() + 1) % 7
     elif "today" in t or "tonight" in t:
         r.weekday = now.weekday()
+    m_next = re.search(r"\bnext (" + "|".join(DAYS) + r")\b", t)
+    if m_next:  # "next Thursday" said on a Thursday is a week away, not today
+        ahead = (DAYS.index(m_next.group(1)) - now.weekday()) % 7 or 7
+        nd = now.date() + timedelta(days=ahead)
+        r.trip_date, r.weekday, r.month = nd.isoformat(), nd.weekday(), nd.month
     for i, m in enumerate(MONTHS):
         if re.search(rf"\b{m}\b", t):
             r.month = i + 1
@@ -198,6 +203,8 @@ def parse_request_rules(text: str) -> TripRequest:
         r.party_size = 3
 
     r.group_type = group_type_of(t, bool(m_cp))
+    from .. import sports
+    r.teams = sports.teams_in(t)  # "the Suns game next Thursday": the Events Scout puts that game in the plan
     if re.search(r"\b(kids?|children|child|toddlers?|baby|babies|family)\b", t):
         r.has_kids = True
         r.min_age = 3 if re.search(r"toddler|baby|babies", t) else 8
@@ -1151,6 +1158,7 @@ def _planner_core(state: PlannerState) -> dict:
     if not intake.changed and how != "rules":  # hold whatever the LLM guessed to what the traveler actually said
         said = parse_request_rules(msg)
         req.group_type = said.group_type  # never a couple just because two people are going
+        req.teams = said.teams
         if req.days <= 1:
             req.need_hotel = said.need_hotel  # a one-day plan gets a hotel only when they ask for one
     if req.has_kids or (req.min_age is not None and req.min_age < 21):

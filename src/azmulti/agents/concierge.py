@@ -156,6 +156,13 @@ def prepare_bookings(state: PlannerState) -> dict:
             nights = sum(1 for x in slots if x.get("place") and x["place"]["id"] == p["id"])
             links.update(reservation_links("lodging", p["name"], p["city"], base + timedelta(days=s["day"] - 1), None, party,
                                            nights=nights, rooms=rooms_needed(req)))
+        elif s.get("event") and s["event"].get("source") == "Team schedule":  # a game: the team's own ticket page
+            ev = s["event"]
+            advice.append("Buy tickets on the team's official site (prices change with demand). Arrive 30-45 min early "
+                          "for security and parking.")
+            links["Buy tickets"] = ev["url"]
+            if ev.get("schedule_url"):
+                links["Team schedule"] = ev["schedule_url"]
         elif s["kind"] == "attraction" and (s.get("cost_pp") or 0) >= 15:
             advice.append("Ticketed - buy from the official site (compare with authorized resellers) and verify the current price.")
             links.update(reservation_links("attraction", p["name"], p["city"], base + timedelta(days=s["day"] - 1),
@@ -204,7 +211,9 @@ def itinerary_payload(state: PlannerState) -> dict:
         p = s["place"]
         out.append({"n": n, "day": s["day"],
                     "time": "overnight (where you sleep, not an activity)" if s["kind"] == "lodging" else s.get("time"),
-                    "stop": s["label"], "name": p["name"], "city": p["city"],
+                    "stop": s["label"],
+                    "game": (s.get("event") or {}).get("name") if (s.get("event") or {}).get("source") == "Team schedule" else None,
+                    "tickets": (s.get("event") or {}).get("url"), "name": p["name"], "city": p["city"],
                     "category": p["primary_category"], "rating": round(p["rating"] or 0, 1), "reviews": int(p["n_reviews"]),
                     "review_source": p.get("review_source"), "est_cost_pp": s.get("cost_pp"),
                     "cost_basis": "price level" if p.get("cost_known") else "estimate", "drive_min": s.get("drive_min"),
@@ -280,10 +289,12 @@ def template_answer(state: PlannerState) -> str:
                 else f"~${s['est_cost_pp']:.0f}/person" if s["est_cost_pp"] else "free")
         drive = f" · {s['drive_min']} min {verb}" if s.get("drive_min") else ""
         when = "Overnight stay" if s.get("kind") == "lodging" else s["time"]
+        if s.get("game"):
+            s = dict(s, name=f"{s['game']} - {s['name']}")
         lines.append(f"{s['n']}. **{when} - [{s['name']}]({s['url']})** ({s['city']}) · {s['rating']}★ ({s['reviews']:,} reviews) · {cost}{drive}")
         web = s.get("web") or {}
         site = web.get("Website") or web.get("Find website")
-        links = ([f"[Website]({site})"] if safe_url(site) else []) + ([f"[Menu]({web['Menu']})"] if safe_url(web.get("Menu")) else []) \
+        links = ([f"[Buy tickets]({s['tickets']})"] if s.get("game") and safe_url(s.get("tickets")) else [])             + ([f"[Website]({site})"] if safe_url(site) else []) + ([f"[Menu]({web['Menu']})"] if safe_url(web.get("Menu")) else []) \
             + ([f"[Map]({s['url']})"] if safe_url(s.get("url")) else [])
         if links:
             lines.append("   - " + " · ".join(links))
