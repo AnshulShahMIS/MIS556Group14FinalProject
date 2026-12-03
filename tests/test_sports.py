@@ -72,6 +72,33 @@ def test_game_question_with_a_plan_open_shows_that_month():
     assert "No Phoenix Suns home game on your trip dates" in a and "in January" in a and "Buy tickets" in a
 
 
+def test_reopened_multi_city_trip_with_web_events_asking_twice():
+    """Play-test bug: Phoenix -> Flagstaff in March, reopened from My trips, a web-search event in the plan
+    (no 'note' field), asked twice - it crashed with 'something went wrong'."""
+    p = Planner()
+    p.ask("5 days from Phoenix to Flagstaff starting 2027-03-08 for 3 guys, $120 each, with hotels")
+    st = p.state()
+    st["events"] = (st.get("events") or []) + [{"name": "Phoenix Suns vs Utah Jazz", "date": "2027-03-09", "time": "19:00:00",
+                                                "venue": "Somewhere Unknown", "city": "Phoenix", "lat": 33.0, "lon": -111.0,
+                                                "url": "https://www.ticketmaster.com/x", "source": "Web search"}]
+    p.graph.update_state(p.cfg, {"events": st["events"]}, as_node="concierge")
+    tid = p.save_trip()
+    p2 = Planner()
+    p2.trips = p.trips
+    assert p2.open_trip(tid)
+    for _ in range(2):
+        a = p2.ask("I would like to figure out a way to go to a Suns game")["answer"]
+        assert "Suns" in a
+
+
+def test_add_game_lands_on_its_own_day():
+    p = Planner()
+    p.ask("3 days in Phoenix starting 2026-12-09 for 2 friends")
+    out = p.ask("I want to go to the Suns game")
+    game = next(s for s in stops(out) if s["label"] == "Game")
+    assert game["day"] == 2 and game["event"]["date"] == "2026-12-10"  # Thu Dec 10 is day 2
+
+
 def test_add_a_scheduled_game_to_an_existing_plan():
     p = Planner()
     p.ask("Sunday 2026-12-20 in Glendale for 4 friends, $120 each")

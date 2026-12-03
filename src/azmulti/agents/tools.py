@@ -1120,7 +1120,8 @@ def team_games_answer(t: str, teams: list[str], m_start: str | None, m_days: int
         lines.append(f"Tickets are sold on the team's official site. To build a day around a game, say e.g. *plan a day in "
                      f"{g['city']} on {_dt.fromisoformat(g['date']):%B} {int(g['date'][8:])} around the {short.get(g['team'], SP.TEAMS[g['team']]['name'].split()[-1])} "
                      "game* - I'll put the game in at tip-off with dinner before it. Times can change for TV, so check the schedule.")
-    return {"answer": "\n".join(lines).strip(), "events": found, "_did": f"{len(found)} team home games"}
+    # the plan's own events are left alone: these games may be outside the trip ("add the ... game" reads the schedule)
+    return {"answer": "\n".join(lines).strip(), "_did": f"{len(found)} team home games"}
 
 
 def h_add_event(state, cmd):
@@ -1128,13 +1129,17 @@ def h_add_event(state, cmd):
     if (e := ensure_plan(state)):
         return {"answer": e}
     t = state["user_message"].lower()
-    evs = [e for e in state.get("events") or [] if e.get("source") in LV.LIVE_SOURCES]
+    from datetime import date as _date, timedelta as _td
     from .. import sports as SP
+    cond, req = state.get("conditions") or {}, state.get("request") or {}
+    days = max(1, int(req.get("days") or 1))
+    d0 = cond.get("date")
+    d1 = (_date.fromisoformat(d0) + _td(days=days - 1)).isoformat() if d0 else None
+    evs = [e for e in state.get("events") or [] if e.get("source") in LV.LIVE_SOURCES
+           and (not d0 or not e.get("date") or d0 <= str(e["date"])[:10] <= d1)]  # only events on the trip dates
     teams = SP.teams_in(t)
     if teams and not any(e.get("team") in teams or set(teams) & set(SP.teams_in(e.get("name") or "")) for e in evs):  # "go to a Suns game": check the team's schedule
-        cond, req = state.get("conditions") or {}, state.get("request") or {}
-        days = max(1, req.get("days", 1))
-        games = [g for g in SP.games(cond["date"], days, teams=teams) if g["team"] in teams] if cond.get("date") else []
+        games = [g for g in SP.games(d0, days, teams=teams) if g["team"] in teams] if d0 else []
         if not games:  # no home game on the trip dates: say so, list the next ones with tickets
             return team_games_answer(t, teams, None, None, cond.get("date"), days)
         evs = games + evs
@@ -1148,6 +1153,26 @@ def h_add_event(state, cmd):
         return {"answer": "Which event? Use a word from its name, e.g. *add the Suns game to my plan*."}
     if not best.get("time") or not best.get("lat"):
         return {"answer": f"{best['name']} has no confirmed time/venue location yet, so I can't schedule it. [Details]({best['url']})"}
+    if best.get("source") == "Team schedule" and d0:  # a home game: on its own day, at tip-off, dinner moved before it
+        from .events_agent import put_game_in
+        exact = LV.game_ticket_pages(best["team"], [best])  # with the traveler's key: this game's own ticket page
+        if exact.get(best["date"]):
+            best = dict(best, url=exact[best["date"]], exact_ticket=True)
+        day =(_date.fromisoformat(best["date"]) - _date.fromisoformat(d0)).days + 1
+        new_slots = put_game_in(state.get("slots") or [], best, day)
+        if not new_slots:
+            return {"answer": f"I found **{best['name']}** on {best['date']}, but couldn't place it in your plan. "
+                              f"[Buy tickets]({best['url']}) · [schedule]({best.get('schedule_url') or best['url']})"}
+        st = copy.deepcopy(dict(state))
+        for s in new_slots:
+            s["locked"] = True
+        st["slots"], st["trace"] = new_slots, state.get("trace", [])
+        st = run_pipeline(st, refill=True)
+        out = {k: st[k] for k in ("slots", "budget", "quality", "route", "issues", "booking", "trace")}
+        out["answer"] = (f"Added **{best['name']}** on day {day} at {fmt_time(int(best['time'][:2]) * 60 + int(best['time'][3:5]))} "
+                         f"(arrive 30 min early). [Buy tickets]({best['url']}) on the official site.\n\n" + st["answer"])
+        out["_did"] = f"added {best['name']} (team schedule)"
+        return out
     cat = get_catalog()
     # the venue in the place data: a name match nearby, else the stadium / arena right at the event's location (venues
     # get renamed - Footprint Center is "Phoenix Suns Arena" in the 2021 data), never just any place on the block
@@ -1164,7 +1189,7 @@ def h_add_event(state, cmd):
     day = 1
     place = venue[0] if venue else None
     if place is None:  # venue not in the 2021 data: build a minimal record from the live event
-        return {"answer": f"I found **{best['name']}** ({best['note']}), but its venue isn't in our Arizona data, so I can't route to it. "
+        return {"answer": f"I found **{best['name']}** ({best.get('note') or best.get('date')}), but its venue isn't in our Arizona data, so I can't route to it. "
                           f"[Tickets / details]({best['url']})"}
     new = dict(id=f"d{day}-event{len(st['slots'])}", day=day, kind="attraction", label=f"Event: {best['name'][:40]}",
                target=start - 15, duration=165, query=best["name"], place=dict(place, cost_pp=best.get("price_min") or place.get("cost_pp") or 40,

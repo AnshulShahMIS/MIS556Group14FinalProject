@@ -36,7 +36,8 @@ def fake_http(url, *, method="GET", headers=None, body=None, timeout=8.0):
     if "ticketmaster.com" in url:
         return {"_embedded": {"events": [{
             "name": "Phoenix Suns vs. Denver Nuggets", "url": "https://www.ticketmaster.com/event/X",
-            "dates": {"start": {"localDate": "2026-11-28", "localTime": "19:00:00"}},
+            "dates": {"start": {"localDate": (__import__("urllib.parse").parse.parse_qs(url.split("?", 1)[-1]).get("startDateTime") or ["2026-11-28"])[0][:10],
+                                "localTime": "19:00:00"}},  # Ticketmaster returns events on the dates asked for
             "priceRanges": [{"min": 35.0, "max": 250.0}], "classifications": [{"segment": {"name": "Sports"}, "genre": {"name": "Basketball"}}],
             "_embedded": {"venues": [{"name": "Footprint Center", "city": {"name": "Phoenix"},
                                       "location": {"latitude": "33.4457", "longitude": "-112.0712"}}]}}]}}
