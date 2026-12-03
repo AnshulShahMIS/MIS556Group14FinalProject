@@ -433,13 +433,32 @@ def _day_hours(hours: str | None, question: str) -> tuple[str, str] | None:
     return (day.title(), m.group(1).strip()) if m else None
 
 
+GENERIC_NAME_WORDS = {"trail", "trails", "trailhead", "park", "parks", "mountain", "mountains", "preserve", "restaurant", "museum",
+                      "grill", "cafe", "hike", "hiking", "easy", "kids", "the", "and", "center", "house", "kitchen", "eatery",
+                      "lake", "canyon", "state", "national", "hotel", "resort", "suites", "inn", "bar", "lounge", "arizona"}
+
+
+def _name_words(name: str, cities: set[str]) -> list[str]:
+    """The words that identify a place by name ("camelback" in "Camelback Mountain"), not its type or its city."""
+    return [w for w in re.findall(r"[a-z']{4,}", name.lower()) if w not in GENERIC_NAME_WORDS and w not in cities]
+
+
+def _names(ql: str, name: str, cities: set[str], every: bool = False) -> bool:
+    """Does the question name this place? (its full name, or its identifying words: any of them, or every one)."""
+    words = _name_words(name, cities)
+    if name.lower() in ql:
+        return True
+    return bool(words) and (all if every else any)(re.search(rf"\b{re.escape(w)}\b", ql) for w in words)
+
+
 def _place_docs(state: PlannerState, q: str):
     """Retrieved place records for one question, and a plain-language answer from them (when GPT-4o isn't used)."""
     cat = get_catalog()
+    cities = {c.lower() for c in cat.cities}
     filled = [s for s in state.get("slots") or [] if s.get("place")]
     plan = [s["place"] for s in filled]
     ql = q.lower()
-    focus = [p for p in plan if any(w in ql for w in p["name"].lower().split() if len(w) > 3)]
+    focus = [p for p in plan if _names(ql, p["name"], cities)]  # "Phoenix" in a stop's name doesn't count
     ordinals = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "4th": 3,
                 "fifth": 4, "5th": 4, "last": -1}
     for w, i in ordinals.items():
@@ -466,11 +485,26 @@ def _place_docs(state: PlannerState, q: str):
         trail = [h for h in hits if re.search(r"trail|hiking|preserve|mountain|park|canyon|peak", (h.get("primary_category") or "") + " " + h["name"], re.I)
                  and not re.search(r"camp", h.get("primary_category") or "", re.I)]
         hits = trail + [h for h in hits if h not in trail]
+    in_plan_ids = {p["id"] for p in plan}
+    # The place the question names ("Tell me about Camelback Mountain"), from Explore's Ask button or typed: it leads
+    # the context, so the plan's stops (and the size limit on what GPT-4o sees) can't push it out.
+    m = re.search(r"\b(?:tell me (?:more )?about|what about|info(?:rmation)? (?:on|about)|reviews? (?:of|for))\s+(.+)", q, re.I)
+    exact = cat.find_by_name(m.group(1), center) if m else None  # Explore's Ask sends the exact name
+    if exact and exact["id"] in in_plan_ids:
+        focus = focus + [p for p in plan if p["id"] == exact["id"] and p not in focus]
+        exact = None
+    asked = ([exact] if exact else []) + [h for h in hits if h["id"] not in in_plan_ids
+                                          and _names(ql, h["name"], cities, every=True)]
+    seen: set[str] = set()
+    asked = [h for h in asked if not (h["name"].lower() in seen or seen.add(h["name"].lower()))][:3]  # one per name, exact match first
     hits = hits[:4]
-    if elsewhere:  # "best hikes near Sedona?" while planning Phoenix: answer about Sedona, not the plan
+    if asked:
+        ctx = asked + focus
+    elif elsewhere:  # "best hikes near Sedona?" while planning Phoenix: answer about Sedona, not the plan
         ctx = hits
     else:
-        ctx = focus if focus else plan[:6] + [h for h in hits if h["id"] not in {p["id"] for p in plan}][:4]
+        ctx = focus if focus else plan[:6] + [h for h in hits if h["id"] not in in_plan_ids][:4]
+    asked_ids = {h["id"] for h in asked}
     slot_of = {s["place"]["id"]: s for s in filled}
     from ..reviews_index import get_index
     rix = get_index(cat)  # Method 3: top-k real review snippets most similar to the question, per context place
@@ -479,6 +513,8 @@ def _place_docs(state: PlannerState, q: str):
         s = slot_of.get(p["id"])
         d = {"name": p["name"], "city": p["city"], "category": p["categories"], "rating": p["rating"], "reviews": p["n_reviews"],
              "hours": p.get("hours"), "price_level": p.get("price_level"), "url": p.get("url"), **_evidence(p)}
+        if p["id"] in asked_ids:
+            d["asked_about"] = True
         if p.get("likely_closed"):
             d["closure_warning"] = f"Probably closed: {p['closed_reason']}. Say so and do not recommend it."
         if rix is not None and p.get("_idx") is not None:
@@ -505,13 +541,15 @@ def _place_docs(state: PlannerState, q: str):
                       if re.search(rx, ql_)), None)
         flag = {"kids": "good_for_kids", "access": "wheelchair_entrance", "groups": "good_for_groups"}.get(topic)
         in_plan = [d for d in docs if d.get("in_plan_as")]
+        about = [d for d in docs if d.get("asked_about")]
         if not in_plan:  # "is Cathedral Rock good for kids?": the place the question names (not just its city)
-            cities = {c.lower() for c in cat.cities}
-            named = [d for d in docs if any(w in ql_ for w in re.findall(r"[a-z']{4,}", d["name"].lower())
-                                             if w not in ("trail", "park", "trailhead", "restaurant", "museum", "grill",
-                                                          "mountains", "mountain", "preserve", "easy", "kids")
-                                             and w not in cities)]
+            named = about or [d for d in docs if _names(ql_, d["name"], cities)]
             in_plan = named[:1] if named and flag else []
+        if about and not flag and not in_plan:  # "Tell me about Camelback Mountain"
+            pool = about[:2]
+            lead = f"Here's what I know about {about[0]['name']}:"
+            out = [describe(d, topic) for d in pool]
+            return lead + "\n\n" + "\n\n".join(out) + "\n\nWant me to add it to your plan?"
         pool = (in_plan or docs)[:4]
         if flag and in_plan:
             yes = [d for d in in_plan if d.get(flag)]
@@ -538,8 +576,12 @@ def _place_docs(state: PlannerState, q: str):
             lead = f"Here's what I know about {in_plan[0]['name']}:"
         else:
             lead = "Here are a few places that fit:"
-        out = []
-        for d in pool:
+        out = [describe(d, topic) for d in pool]
+        tail = ("\n\nWant me to swap any of these, find something nearby, or book a table?" if in_plan
+                else "\n\nWant me to add one of these to your plan?")
+        return lead + "\n\n" + "\n\n".join(out) + tail
+
+    def describe(d: dict, topic: str | None) -> str:
             when = (d.get("scheduled_time") or "").split(" - ")[0]
             head = f"**{d['name']}**" + (f" ({d['in_plan_as'].lower()}, {when})" if d.get("in_plan_as") and when else f" in {d['city']}")
             bits = [f"rated {d['rating']}★ by {int(d['reviews']):,} people"]
@@ -566,10 +608,7 @@ def _place_docs(state: PlannerState, q: str):
                 sent += f" Visitors love {snip(d['ev_love'], 120).rstrip('.')}."
             if topic == "hours" and d.get("hours"):
                 sent += f" Listed hours: {snip(d['hours'], 120)} (check before you go)."
-            out.append(sent)
-        tail = ("\n\nWant me to swap any of these, find something nearby, or book a table?" if in_plan
-                else "\n\nWant me to add one of these to your plan?")
-        return lead + "\n\n" + "\n\n".join(out) + tail
+            return sent
 
     return docs, fallback
 

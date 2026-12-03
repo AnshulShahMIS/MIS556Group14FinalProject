@@ -58,6 +58,20 @@ def test_city_events_calendar_and_diamondbacks_note():
     assert any("MLB lockout" in n for n in out["notes"])
 
 
+def test_asking_for_a_game_lists_real_games_with_ticket_links():
+    out = Planner().ask("I would like to figure out a way to go to a Suns game")
+    a = out["answer"]
+    assert "Usually happening" not in a  # not the recurring-events list
+    assert "vs Oklahoma City" in a and "[Buy tickets](https://www.nba.com/suns/tickets" in a
+
+
+def test_game_question_with_a_plan_open_shows_that_month():
+    p = Planner()
+    p.ask("Saturday 2027-01-09 in Phoenix for 2 friends")
+    a = p.ask("I would like to figure out a way to go to a Suns game")["answer"]
+    assert "No Phoenix Suns home game on your trip dates" in a and "in January" in a and "Buy tickets" in a
+
+
 def test_add_a_scheduled_game_to_an_existing_plan():
     p = Planner()
     p.ask("Sunday 2026-12-20 in Glendale for 4 friends, $120 each")

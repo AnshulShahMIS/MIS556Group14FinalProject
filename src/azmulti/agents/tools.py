@@ -1029,6 +1029,10 @@ def h_events(state, cmd):
         yr = today.year if month >= today.month else today.year + 1
         first = _date(yr, month, 1) if not (month == today.month and yr == today.year) else today
         start, ndays, span = first.isoformat(), 31 - first.day + 1 if first.day > 1 else 31, f"in {MONTHS[month - 1].title()}"
+    from .. import sports as SP
+    if SP.teams_in(t):  # "a way to go to a Suns game": the real home games from the team's schedule, with tickets
+        return team_games_answer(t, SP.teams_in(t), asked_month and start, asked_month and ndays,
+                                 cond.get("date"), max(1, req.get("days", 1)))
     kw = next((w for w in ("suns", "diamondbacks", "cardinals", "mercury", "concert", "comedy", "jazz", "country", "rock",
                            "hip hop", "theater", "theatre", "broadway", "monster jam", "rodeo", "hockey", "soccer", "wwe")
                if w in t), None)
@@ -1058,12 +1062,82 @@ def h_events(state, cmd):
     return {"answer": "\n".join(lines), "_did": f"{len(evs)} events in {mname}"}
 
 
+def team_games_answer(t: str, teams: list[str], m_start: str | None, m_days: int | None,
+                      trip_date: str | None, trip_days: int) -> dict:
+    """Home games for the teams the traveler named: in the month they asked about, else on their trip dates, else the
+    next ones from today. Every game links to the team's official ticket page."""
+    from datetime import date as _date
+    from datetime import datetime as _dt
+    from .. import sports as SP
+    from ..hours import fmt_time
+    today = _date.today().isoformat()
+
+    def line(e: dict) -> str:
+        hhmm = e.get("time")
+        when = f"{_dt.fromisoformat(e['date']):%a %b} {int(e['date'][8:])}" + (
+            f", {fmt_time(int(hhmm[:2]) * 60 + int(hhmm[3:5]))}" if hhmm else " (time TBA)")
+        return (f"- **{when}** vs {e['opponent']} at {e['venue']} - "
+                f"[{'Buy tickets for this game' if e.get('exact_ticket') else 'Buy tickets'}]({e['url']})")
+
+    lines, found = [], []
+    for team in teams:
+        tm = SP.TEAMS[team]
+        links = f"[Full schedule]({tm['schedule']}) · [Tickets]({SP.ticket_url(team)})"
+        if not SP.has_schedule(team):
+            lines.append(f"**{tm['name']}** ({tm['sport']}): I don't have their game times - see the {links}.")
+            continue
+        if m_start:
+            evs, span = SP.games(m_start, m_days or 31, teams=[team]), "that month"
+        elif trip_date and trip_date >= today:
+            evs, span = SP.games(trip_date, trip_days, teams=[team]), "your trip dates"
+        else:
+            evs, span = [], ""
+        evs = [e for e in evs if e["team"] == team and e["date"] >= today]
+        head = f"**{tm['name']} home games"
+        if evs:
+            lines.append(f"{head} on {span}** (Arizona time):")
+        else:
+            if span:
+                lines.append(f"No {tm['name']} home game on {span}.")
+            month = [e for e in SP.next_games(team, max(today, (trip_date or today)[:8] + "01"), 40)
+                     if trip_date and e["date"][:7] == trip_date[:7]]
+            if month:  # same month as the trip
+                evs = month
+                lines.append(f"{head} in {_dt.fromisoformat(trip_date):%B}** (Arizona time):")
+            else:
+                evs = SP.next_games(team, today, 6)
+                lines.append(f"{head} coming up** (Arizona time):" if evs else f"No upcoming {tm['name']} home games in my schedule.")
+        evs = evs[:8]
+        exact = LV.game_ticket_pages(team, evs)  # with the traveler's key: each game's own ticket page
+        evs = [dict(e, url=exact[e["date"]], exact_ticket=True) if e["date"] in exact else e for e in evs]
+        lines += [line(e) for e in evs]
+        lines.append(links + "\n")
+        found += evs
+    if SP.DIAMONDBACKS_RX.search(t):
+        lines.append(SP.DIAMONDBACKS_NOTE)
+    if found:
+        g, short = found[0], {"arizona_mbb": "Wildcats", "asu_mbb": "Sun Devils", "gcu_mbb": "GCU"}
+        lines.append(f"Tickets are sold on the team's official site. To build a day around a game, say e.g. *plan a day in "
+                     f"{g['city']} on {_dt.fromisoformat(g['date']):%B} {int(g['date'][8:])} around the {short.get(g['team'], SP.TEAMS[g['team']]['name'].split()[-1])} "
+                     "game* - I'll put the game in at tip-off with dinner before it. Times can change for TV, so check the schedule.")
+    return {"answer": "\n".join(lines).strip(), "events": found, "_did": f"{len(found)} team home games"}
+
+
 def h_add_event(state, cmd):
     """Put a live (Ticketmaster) event into the plan at its real start time."""
     if (e := ensure_plan(state)):
         return {"answer": e}
     t = state["user_message"].lower()
     evs = [e for e in state.get("events") or [] if e.get("source") in LV.LIVE_SOURCES]
+    from .. import sports as SP
+    teams = SP.teams_in(t)
+    if teams and not any(e.get("team") in teams or set(teams) & set(SP.teams_in(e.get("name") or "")) for e in evs):  # "go to a Suns game": check the team's schedule
+        cond, req = state.get("conditions") or {}, state.get("request") or {}
+        days = max(1, req.get("days", 1))
+        games = [g for g in SP.games(cond["date"], days, teams=teams) if g["team"] in teams] if cond.get("date") else []
+        if not games:  # no home game on the trip dates: say so, list the next ones with tickets
+            return team_games_answer(t, teams, None, None, cond.get("date"), days)
+        evs = games + evs
     if not evs:
         return {"answer": "I don't have live events for this plan yet. Ask *what events are on that day?* first."}
     def score(e):  # noqa: E306

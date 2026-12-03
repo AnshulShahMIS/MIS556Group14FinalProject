@@ -190,7 +190,10 @@ def events_node(state: PlannerState) -> dict:
     notes += team_notes
     placed = []
     for g in named[:1]:  # the game they asked for goes into the plan (one per trip; more with "add the ... game")
-        day = (date.fromisoformat(g["date"]) - start_date(cond)).days + 1
+        exact = live.game_ticket_pages(g["team"], [g])  # with the traveler's key: this game's own ticket page
+        if exact.get(g["date"]):
+            g = dict(g, url=exact[g["date"]], exact_ticket=True)
+        day =(date.fromisoformat(g["date"]) - start_date(cond)).days + 1
         new = put_game_in(slots, g, day)
         if new:
             slots = new

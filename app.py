@@ -552,7 +552,7 @@ def ask(prompt: str) -> dict | None:
             st.toast(err + " That reply used the built-in fallback; try again in a moment.", icon=I["warn"])
     d = note_changes(before, out if any(s.get("place") for s in out.get("slots") or []) else None)
     ss.chat.append({"role": "assistant", "content": out.get("answer", ""), "trace": out.get("trace", []),
-                    "plan_changed": bool(d["summary"])})
+                    "plan_changed": bool(d["summary"]), "tickets": ticket_buttons(out.get("answer", ""))})
     return out
 
 
@@ -1129,11 +1129,31 @@ def chat_messages(height: int | None = None):
             user = m["role"] == "user"
             with st.container(key=f"{'umsg' if user else 'amsg'}{i}"), \
                     st.chat_message(m["role"], avatar=I["user"] if user else I["bot"]):
-                st.markdown(md(m["content"]))
+                tickets = m.get("tickets") or []
+                st.markdown(md(TICKET_LINK_RX.sub("", m["content"]) if tickets else m["content"]))
+                if tickets:  # one button per game, straight to the official ticket page
+                    with st.container(horizontal=True, gap="small", key=f"tix{i}"):
+                        for k, (label, url, exact) in enumerate(tickets[:8]):
+                            st.link_button(label, url, icon=":material/confirmation_number:", type="primary" if k == 0 else "secondary",
+                                           help="Tickets for this game on the official site" if exact
+                                           else "The team's official ticket page (pick this game there)")
                 if m.get("trace") and ss.get("show_agent_steps"):  # off by default; the "How it was planned" tab has them
                     with st.expander("How the agents worked on this"):
                         for t in m["trace"]:
                             st.markdown(md(f"**{t['agent']}** - {t['did']}"))
+
+
+GAME_LINE_RX = re.compile(r"^- \*\*([^*]+)\*\* vs (.+?) at .+? - \[(Buy tickets(?: for this game)?)\]\((https://[^)\s]+)\)\s*$", re.M)
+TICKET_LINK_RX = re.compile(r" - \[Buy tickets(?: for this game)?\]\(https://[^)\s]+\)(?=\s*$)", re.M)
+
+
+def ticket_buttons(answer: str) -> list[tuple[str, str, bool]]:
+    """(label, url, exact game page?) for each game an answer lists, so the chat shows real Buy tickets buttons."""
+    out = []
+    for when, opp, label, url in GAME_LINE_RX.findall(answer or ""):
+        if safe_url(url):
+            out.append((f"Tickets: {when.split(',')[0]} vs {opp}", safe_url(url), label.endswith("this game")))
+    return out
 
 
 def pending_buttons(st_):

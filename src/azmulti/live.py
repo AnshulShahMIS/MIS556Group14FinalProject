@@ -277,6 +277,38 @@ def web_events(city: str, start, days: int = 1, keyword: str | None = None) -> d
     return _safe("events", "web " + json.dumps({"city": city, "from": str(d0), "to": str(d1), "kw": keyword}), fetch)
 
 
+TICKET_HOSTS = ("ticketmaster.com", "nba.com", "wnba.com", "nfl.com", "azcardinals.com", "arizonawildcats.com",
+                "sundevils.com", "gculopes.com", "nauathletics.com", "phxrisingfc.com", "tucsonroadrunners.com")
+
+
+def game_ticket_pages(team: str, games: list[dict]) -> dict[str, str]:
+    """{date: url} - each game's own ticket page, found by GPT-4o web search on the traveler's key. Only official
+    team sites and Ticketmaster are accepted; a game without one keeps the team's ticket page. {} without a key."""
+    if not games or not web_events_on():
+        return {}
+    from . import llm
+    from .sports import TEAMS
+    tm = TEAMS[team]
+    lst = "; ".join(f"{g['date']} vs {g['opponent']}" for g in games)
+    prompt = (f"Team: {tm['name']} ({tm['sport']}), home games at {tm['venue_now']}: {lst}.\n"
+              f"For each game, find the page where a fan buys tickets for that exact game - on the team's official site "
+              f"(start from {tm['schedule']}) or Ticketmaster. Answer as JSON: "
+              '{"games": [{"date": "YYYY-MM-DD", "url": str or null}]}. Use null if you did not see a page for that game.')
+
+    def fetch():
+        data = llm.web_search_json(WEB_EVENTS_SYS, prompt, max_tokens=800)
+        if data is None:
+            raise RuntimeError("web search returned nothing usable")
+        dates, out = {g["date"] for g in games}, {}
+        for g in data.get("games") or []:
+            url = safe_url((g or {}).get("url")) if isinstance(g, dict) else None
+            host = (re.match(r"https://([^/]+)", url or "") or [None, ""])[1].lower()
+            if url and g.get("date") in dates and any(host == h or host.endswith("." + h) for h in TICKET_HOSTS):
+                out[g["date"]] = url
+        return out
+    return _safe("events", "tickets " + json.dumps({"team": team, "games": lst}), fetch) or {}
+
+
 def parse_web_events(data: dict, d0, d1) -> dict:
     """Keep only well-formed results: a name, a date inside the trip, a real http(s) link; trim every field."""
     from datetime import date as _date
