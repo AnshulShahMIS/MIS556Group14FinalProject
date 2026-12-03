@@ -44,6 +44,9 @@ class TripRequest(BaseModel):
     dietary: list[str] = Field(default_factory=list, description="vegetarian, vegan, ...")
     wheelchair: bool = False
     occasion: Optional[str] = Field(None, description="date night, birthday, family outing, ...")
+    group_type: Optional[Literal["solo", "couple", "friends", "guys", "girls", "family", "coworkers"]] = Field(
+        None, description="who is going, only if the traveler says so: a couple, a group of guys, a girls' trip, friends, "
+                          "family, coworkers or solo. Two people is NOT a couple unless they say so")
     hidden_gems: bool = False
     avoid_crowds: bool = False
     radius_km: float = 30.0

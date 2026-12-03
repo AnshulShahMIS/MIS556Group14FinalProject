@@ -378,7 +378,7 @@ BREAKFASTS_SAID = {"Cafe & coffee": "a cafe", "Diner": "a diner", "Bakery & past
                    "Mexican": "mexican food", "Healthy": "something healthy"}
 FOODS = ["No preference", "Mexican", "Italian", "American", "BBQ", "Steakhouse", "Sushi", "Thai", "Indian", "Chinese",
          "Mediterranean", "Seafood", "Vegan", "Pizza"]
-EXTRAS = {"Hotel stay": "and a hotel to stay overnight", "Night out (21+)": "then go out for drinks, we're all 21+", "Wheelchair accessible": "wheelchair accessible",
+EXTRAS = {"Night out (21+)": "then go out for drinks, we're all 21+", "Wheelchair accessible": "wheelchair accessible",
           "Vegetarian": "vegetarian food", "Hidden gems": "hidden gems", "Indoor only": "indoor activities",
           "Free activities": "free things to do", "Highly rated only": "highly rated"}
 EXAMPLES = [
@@ -387,6 +387,12 @@ EXAMPLES = [
     ("Date night", "Romantic date night in Sedona on Friday, scenic sunset then Italian dinner, $150 per person"),
     ("Game day", "Spring training game day in Mesa in March for 5 friends aged 30, $90 each, then bars"),
 ]
+# Who's going: the words the Planner reads ("2 people" alone is never treated as a couple)
+GROUPS = {"Not saying": "", "Couple": "as a couple", "Friends (guys)": "a group of guys", "Friends (girls)": "a girls' trip",
+          "Friends (mixed)": "a group of friends", "Family": "with relatives", "Coworkers": "coworkers team outing", "Solo": "solo, just me"}
+GROUP_LABEL = {"couple": "couple", "guys": "group of guys", "girls": "girls' trip", "friends": "friends", "family": "family",
+               "coworkers": "coworkers", "solo": "solo"}
+HOTEL_CHOICES = ["Only if the trip is more than a day", "Yes, include a hotel", "No hotel"]
 FOLLOW_UPS = ["Make it cheaper", "Swap dinner", "Book dinner", "What's the weather?",  # first four shown as buttons
               "Show budget, balanced and premium options", "Add a coffee stop after stop 1", "What events are on that day?",
               "Make it kid friendly", "Top 5 attractions near here"]
@@ -594,7 +600,7 @@ def auto_sync():
 def compose_request(city, day: tuple, length, adults, kids, budget, interests, food, extras, transport,
                     breakfast: str = "No preference", lunch: str = "No preference", same_day: bool = False,
                     day_start: str = "9 AM", day_end: str = "10 PM", food_budget=None, hotel_budget=None,
-                    activity_budget=None) -> str:
+                    activity_budget=None, group: str = "Not saying", hotel: str = HOTEL_CHOICES[0]) -> str:
     """Turn the quick-plan form into a sentence the Planner agent understands."""
     when = {"Full day": "", "Morning": "half day morning", "Afternoon": "afternoon", "Evening": "evening"}[length]
     custom_times = (day_start, day_end) != ("9 AM", "10 PM")
@@ -608,6 +614,8 @@ def compose_request(city, day: tuple, length, adults, kids, budget, interests, f
         where = " then ".join(cities)  # several cities: a road trip, one city a day
     parts = [f"{when} trip in {where} {dates_text(start, end)}".strip()]
     parts.append(f"for {adults + kids} people" + (f" with {kids} kids" if kids else ""))
+    if GROUPS.get(group):
+        parts.append(GROUPS[group])
     if custom_times:
         parts.append(f"from {day_start.lower().replace(' ', '')} to {'midnight' if day_end == 'Midnight' else day_end.lower().replace(' ', '')}")
     if budget:
@@ -627,6 +635,10 @@ def compose_request(city, day: tuple, length, adults, kids, budget, interests, f
     if food and food != "No preference":
         parts.append(f"{food.lower()} food for dinner")
     parts += [EXTRAS[e] for e in extras if not (kids and e.startswith("Night out"))]
+    if hotel == HOTEL_CHOICES[1]:
+        parts.append("and a hotel to stay overnight")
+    elif hotel == HOTEL_CHOICES[2]:
+        parts.append("no hotel")
     parts.append({"Car": "", "Rental car": "we need a rental car", "Rideshare": "we'll take uber", "Walking": "walking only",
                   "Transit": "by light rail and bus"}[transport])
     return ", ".join(p for p in parts if p)
@@ -1275,10 +1287,13 @@ def start_view():
             same_day = st.toggle("Visit several cities in the same day", key="qp_sameday",
                                  help="For nearby cities like Phoenix, Mesa, Chandler and Scottsdale: each day moves through "
                                       "them in order (morning in the first, dinner in the last) instead of one city a day")
-            c2 = st.columns(3, vertical_alignment="bottom")
+            c2 = st.columns([1, 1, 1.6, 1.6], vertical_alignment="bottom")
             adults = c2[0].number_input("Adults", 1, 20, 2, step=1)
             kids = c2[1].number_input("Kids", 0, 10, 0, step=1)
-            budget = c2[2].number_input("Budget each, whole trip ($)", 0, 10000, 100, step=10,
+            group = c2[2].selectbox("Who's going", list(GROUPS),
+                                    help="So a day for two friends doesn't get a couples spa - romantic places are only "
+                                         "picked for a couple or a date night")
+            budget = c2[3].number_input("Budget each, whole trip ($)", 0, 10000, 100, step=10,
                                         help="Per person for the whole trip (0 means no budget). For a budget per day for "
                                              "food, the hotel or activities, see More options below.")
             with st.expander("More options: interests, food, getting around"):
@@ -1297,6 +1312,9 @@ def start_view():
                 transport = st.segmented_control("Getting around", ["Car", "Rental car", "Rideshare", "Walking", "Transit"],
                                                  default="Car")
                 extras = st.pills("Extras", list(EXTRAS), selection_mode="multi")
+                hotel = st.segmented_control("Hotel stay", HOTEL_CHOICES, default=HOTEL_CHOICES[0],
+                                             help="The hotel is shown on its own under Where you'll stay, not as a stop "
+                                                  "in the day")
                 st.markdown("**Budget by category** (optional - leave blank to use only the budget per person above)")
                 bc = st.columns(3)
                 food_budget = bc[0].number_input("Food ($ per person a day)", 0, 500, value=None, step=5, placeholder="Any",
@@ -1316,7 +1334,8 @@ def start_view():
                                                        interests or [], food, extras or [], transport or "Car",
                                                        breakfast=breakfast, lunch=lunch, same_day=same_day,
                                                        day_start=day_start, day_end=day_end, food_budget=food_budget,
-                                                       hotel_budget=hotel_budget, activity_budget=activity_budget)
+                                                       hotel_budget=hotel_budget, activity_budget=activity_budget,
+                                                       group=group, hotel=hotel or HOTEL_CHOICES[0])
                     st.rerun()
         pick = st.pills("Ideas", [t for t, _ in EXAMPLES] + list(QUICK), key="ideas", label_visibility="collapsed")
         if pick:
@@ -1579,7 +1598,8 @@ def trip_panel(st_: dict):
                        help="A view-only link anyone can open, or plan together with a group code"):
             share_dialog()
         st.caption(" · ".join(x for x in [
-            day_txt, f"{req.get('party_size', 2)} {'travelers' if req.get('party_size', 2) > 1 else 'traveler'}",
+            day_txt, f"{req.get('party_size', 2)} {'travelers' if req.get('party_size', 2) > 1 else 'traveler'}"
+            + (f" ({GROUP_LABEL[req['group_type']]})" if req.get("group_type") in GROUP_LABEL else ""),
             f"{ndays} days" if ndays > 1 else "",
             f"updated {ago(ss.updated_at)}" if ss.updated_at else ""] if x))
         if b and b.get("budget_pp"):
@@ -1621,6 +1641,8 @@ def trip_panel(st_: dict):
                 st.caption(md(f"**{c['who']}** · {ago(c['t'])}: " + "; ".join(c["what"][:4])))
         ss.unseen = 0
 
+    stay_card(st_, stops, first)
+
     # ---- which day to show
     stays = city_stays(req.get("legs"))  # multi-city: {first day: (city, days)}
     days = sorted({s["day"] for s in stops})
@@ -1655,6 +1677,8 @@ def trip_panel(st_: dict):
     shown_ids = {s["id"] for _, s in shown}
     cur_day = None
     for n, s in shown:
+        if s["kind"] == "lodging":
+            continue  # shown on its own under "Where you'll stay", not as a stop in the day
         if s["day"] != cur_day and ndays > 1:
             cur_day = s["day"]
             stay = stays.get(cur_day)
@@ -1697,6 +1721,41 @@ def trip_panel(st_: dict):
     if ss.get("_scroll_stop"):  # a number was clicked on the map: jump to that stop's card
         scroll_to_stop(ss.pop("_scroll_stop"))
     trip_details(st_, req, b, stops, day_txt)
+
+
+def stay_card(st_: dict, stops: list[dict], first):
+    """Where you'll stay: each hotel once, with its nights, kept apart from the day-by-day stops (it is not an activity)."""
+    numbered = [(n, s) for n, s in enumerate(stops, 1) if s["kind"] == "lodging"]
+    if not numbered:
+        return
+    by_hotel: dict = {}
+    for n, s in numbered:
+        by_hotel.setdefault(s["place"]["id"], []).append((n, s))
+    with card():
+        st.markdown("**:material/hotel: Where you'll stay**")
+        for nights in by_hotel.values():
+            n, s = nights[0]
+            p = s["place"]
+            d0 = s["day"]
+            when = (f"check in {first + timedelta(days=d0 - 1):%a, %b} {(first + timedelta(days=d0 - 1)).day}" if first
+                    else f"night of day {d0}")
+            c = st.columns([5, 1.35, 0.55], vertical_alignment="center")
+            c[0].markdown(md(f"**{p['name']}** ({p.get('city', '')})"))
+            c[0].caption(md(f"{when} · {len(nights)} night{'s' if len(nights) > 1 else ''} · "
+                            f"{(p.get('rating') or 0):.1f}★ ({int(p.get('n_reviews') or 0):,}) · "
+                            + (f"~${p.get('cost_pp'):.0f} a room per night" if p.get("cost_pp") else "price not listed")
+                            + f" · stop {n} on the map"))
+            if c[1].button("Reserve", key=f"stay-bk{n}", type="primary", use_container_width=True, help="Reserve a room"):
+                act(f"book stop {n}", "Request ready - check the details below")
+            with c[2].popover("", icon=":material/more_horiz:", use_container_width=True, help="More actions"):
+                if st.button("Swap for another hotel", key=f"stay-sw{n}", icon=I["swap"], use_container_width=True):
+                    act(f"replace stop {n}", "Swapped the hotel")
+                if st.button("Find a cheaper hotel", key=f"stay-ch{n}", icon=I["cheaper"], use_container_width=True):
+                    act(f"make stop {n} cheaper", "Found a cheaper hotel")
+                if st.button("No hotel", key=f"stay-rm{n}", icon=I["remove"], use_container_width=True):
+                    act("remove the hotel", "Removed the hotel")
+            if (st_.get("pending") or {}).get("slot_id") in {x["id"] for _, x in nights}:
+                reservation_panel(st_["pending"])
 
 
 def hotel_options(st_: dict):
@@ -2050,7 +2109,7 @@ def page_map():
                 day = s["day"]
                 st.caption(f"**Day {day}**")
             first_of_day = i == 0 or shown[i - 1][1]["day"] != s["day"]
-            bits = [(s.get("time") or "").split(" - ")[0], KIND.get(s["kind"], ("Stop",))[0]]
+            bits = (["Overnight"] if s["kind"] == "lodging" else [(s.get("time") or "").split(" - ")[0]]) + [KIND.get(s["kind"], ("Stop",))[0]]
             if s["kind"] == "lodging":
                 ids = nights.get(p["id"], [])
                 bits.append(f"night {ids.index(s['id']) + 1 if s['id'] in ids else 1} of {len(ids) or 1}")

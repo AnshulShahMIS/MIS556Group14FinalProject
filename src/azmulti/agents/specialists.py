@@ -108,6 +108,14 @@ def _compact(p: dict) -> dict:
     return out
 
 
+ROMANTIC_RX = re.compile(r"\bcouples?\b|romantic|romance|honeymoon|lovers|for two\b|date night|wedding", re.I)
+
+
+def romantic_ok(req: dict) -> bool:
+    """Romantic places only for a couple or a date night / anniversary / honeymoon - never assumed from 'two people'."""
+    return req.get("group_type") == "couple" or (req.get("occasion") or "") in ("date night", "anniversary", "honeymoon")
+
+
 def _personalize(cands: list[dict], req: dict, profile: dict) -> list[dict]:
     """Re-rank: atmosphere match, learned likes/dislikes (feedback), and past-experience tracking
     (places already shown in earlier plans drop a little so repeat plans feel fresh)."""
@@ -126,6 +134,8 @@ def _personalize(cands: list[dict], req: dict, profile: dict) -> list[dict]:
             adj -= 0.05
         if c["id"] in favs:
             adj += 0.03
+        if not romantic_ok(req) and ROMANTIC_RX.search(f"{c.get('name', '')} {c.get('categories', '')}"):
+            adj -= 0.25  # a couples massage or honeymoon suite for two friends hanging out
         c["score"] = round(c["score"] + adj, 3)
     return sorted(cands, key=lambda c: -c["score"])
 
@@ -238,7 +248,7 @@ def fill_slot(slot: dict, slots: list[dict], i: int, req: dict, used: set[str], 
     relaxed = [f"{min_rating}+ star rating" if r == "rating" else r for r in relaxed if r != "rating" or min_rating]
 
     prev =[s["place"]["primary_category"] for s in slots if s.get("place")]
-    user = (f"Traveler request: {json.dumps({k: req[k] for k in ('city', 'party_size', 'has_kids', 'budget_per_person', 'tier', 'occasion', 'activity_text', 'cuisines') if req.get(k)})}\n"
+    user = (f"Traveler request: {json.dumps({k: req[k] for k in ('city', 'party_size', 'group_type', 'has_kids', 'budget_per_person', 'tier', 'occasion', 'activity_text', 'cuisines') if req.get(k)})}\n"
             f"Stop to fill: {slot['label']} at {slot['target'] // 60}:{slot['target'] % 60:02d}, query: {slot['query']}\n"
             f"Already in plan: {prev}\nCandidates:\n" + "\n".join(json.dumps(_compact(c), default=str) for c in cands[:6]))
     fallback = lambda: Choice(choice_id=cands[0]["id"], reason=_reason_rules(slot, cands[0], req, chained))  # noqa: E731

@@ -202,7 +202,9 @@ def itinerary_payload(state: PlannerState) -> dict:
     out = []
     for n, s in enumerate([s for s in state["slots"] if s.get("place")], 1):
         p = s["place"]
-        out.append({"n": n, "day": s["day"], "time": s.get("time"), "stop": s["label"], "name": p["name"], "city": p["city"],
+        out.append({"n": n, "day": s["day"],
+                    "time": "overnight (where you sleep, not an activity)" if s["kind"] == "lodging" else s.get("time"),
+                    "stop": s["label"], "name": p["name"], "city": p["city"],
                     "category": p["primary_category"], "rating": round(p["rating"] or 0, 1), "reviews": int(p["n_reviews"]),
                     "review_source": p.get("review_source"), "est_cost_pp": s.get("cost_pp"),
                     "cost_basis": "price level" if p.get("cost_known") else "estimate", "drive_min": s.get("drive_min"),
@@ -277,7 +279,8 @@ def template_answer(state: PlannerState) -> str:
         cost = (f"~${s['est_cost_pp']:.0f}/person per night" if s.get("kind") == "lodging" and s["est_cost_pp"]
                 else f"~${s['est_cost_pp']:.0f}/person" if s["est_cost_pp"] else "free")
         drive = f" · {s['drive_min']} min {verb}" if s.get("drive_min") else ""
-        lines.append(f"{s['n']}. **{s['time']} - [{s['name']}]({s['url']})** ({s['city']}) · {s['rating']}★ ({s['reviews']:,} reviews) · {cost}{drive}")
+        when = "Overnight stay" if s.get("kind") == "lodging" else s["time"]
+        lines.append(f"{s['n']}. **{when} - [{s['name']}]({s['url']})** ({s['city']}) · {s['rating']}★ ({s['reviews']:,} reviews) · {cost}{drive}")
         web = s.get("web") or {}
         site = web.get("Website") or web.get("Find website")
         links = ([f"[Website]({site})"] if safe_url(site) else []) + ([f"[Menu]({web['Menu']})"] if safe_url(web.get("Menu")) else []) \

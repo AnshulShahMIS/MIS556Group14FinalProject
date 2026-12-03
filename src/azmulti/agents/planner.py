@@ -197,6 +197,7 @@ def parse_request_rules(text: str) -> TripRequest:
     elif re.search(r"my (grand)?parents", t):
         r.party_size = 3
 
+    r.group_type = group_type_of(t, bool(m_cp))
     if re.search(r"\b(kids?|children|child|toddlers?|baby|babies|family)\b", t):
         r.has_kids = True
         r.min_age = 3 if re.search(r"toddler|baby|babies", t) else 8
@@ -373,6 +374,25 @@ def parse_request_rules(text: str) -> TripRequest:
     if r.days > 1 and not no_hotel:  # (now the trip length is known) more than one day = somewhere to sleep
         r.need_hotel = True
     return r
+
+
+GROUP_RX = (  # who is going, only when they say so ("for 2 people" alone says nothing about a couple)
+    ("family", r"\b(kids?|children|toddlers?|family|relatives|my (grand)?parents)\b"),
+    ("guys", r"\b(guys|the boys|bros|dudes|men's|mancation|bachelor(?!ette)|group of men|all men)\b|guys'? (trip|day|night|weekend)"),
+    ("girls", r"\b(girls|ladies|gals|women's|bachelorette|group of women|all women)\b|girls'? (trip|day|night|weekend)"),
+    ("couple", r"\bmy (wife|husband|partner|girlfriend|boyfriend|fianc[eé]e?|spouse)\b|\bdate night\b|\banniversary\b|"
+               r"\bhoneymoon\b|\bromantic\b|\bas a couple\b|\b(a|the|we're a|we are a) couple\b(?! of)|\bcouples? (trip|getaway)\b"),
+    ("coworkers", r"\b(coworkers?|co-workers?|colleagues|team (outing|building|offsite|event)|work (outing|trip|team))\b"),
+    ("solo", r"\b(solo|by myself|just me|alone|on my own)\b"),
+    ("friends", r"\b(friends?|buddies|pals|group trip)\b"),
+)
+
+
+def group_type_of(t: str, two_couples: bool = False) -> str | None:
+    """Who is going, from the traveler's words. None when they didn't say (never assumed from the head count)."""
+    if two_couples:
+        return "friends"
+    return next((g for g, rx in GROUP_RX if re.search(rx, t)), None)
 
 
 def cities_in_order(text: str) -> list[tuple[int, str]]:
@@ -686,6 +706,8 @@ def request_changes(text: str, current: dict) -> dict:
     for k in ("cuisines", "interests", "dietary"):
         if new[k] and new[k] != current.get(k):
             ch[k] = sorted(set(current.get(k) or []) | set(new[k])) if re.search(r"\b(add|also|and|include|too)\b", t) else new[k]
+    if new.get("group_type") and new["group_type"] != current.get("group_type"):
+        ch["group_type"] = new["group_type"]  # "we're actually a group of guys"
     if new["nightlife"] and not current.get("nightlife"):
         ch["nightlife"] = True
     for k in ("wheelchair", "halal", "free_only", "indoor_only", "hidden_gems"):
@@ -781,8 +803,10 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         if rainy and not r.indoor_only:
             notes.append("Rain in the forecast, so I picked indoor activities instead of outdoor ones.")
     occasion = f" {r.occasion}" if r.occasion else ""
-    vibe = "family friendly kids" if r.has_kids else ("romantic" if r.occasion == "date night" else
-                                                      "lively fun for friends" if r.party_size >= 3 else "")
+    romantic = r.group_type == "couple" or r.occasion in ("date night", "anniversary", "honeymoon")
+    vibe = ("family friendly kids" if r.has_kids else "romantic" if r.occasion == "date night" else
+            "lively fun for friends" if r.group_type in ("guys", "girls", "friends")
+            or (r.party_size >= 3 and r.group_type != "coworkers") else "group friendly" if r.group_type == "coworkers" else "")
     slots: list[dict] = []
     S, E = r.start_time, r.end_time
     if adults_only_ok:
@@ -871,7 +895,7 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         if E >= 1170 and (want("dinner") or not r.needs_specified):
             dinner_cuisine = mc.get("dinner") or (general[0] if general else None)
             add(day, "restaurant", "Dinner", dinner_at, 90,
-                f"dinner {dinner_cuisine or ''} {'romantic upscale' if r.occasion else ''} {r.atmosphere or ''} {vibe}",
+                f"dinner {dinner_cuisine or ''} {'romantic upscale' if romantic and r.occasion else 'upscale' if r.occasion else ''} {r.atmosphere or ''} {vibe}",
                 meal="dinner", cuisine=dinner_cuisine)
         if E > 1320 and r.want_activities and not adults_only_ok and not (r.needs_specified and not r.want_activities) \
                 and E - 1215 >= 90:
@@ -888,8 +912,8 @@ def build_slots(r: TripRequest, cond: dict | None = None, by_day: dict | None = 
         # Where to sleep: a hotel at the end of each night of the trip
         nights = max(1, r.days - 1) if r.need_hotel else 0
         if day <= nights:
-            stay = ("family friendly hotel with pool" if r.has_kids else "romantic boutique hotel resort" if r.occasion
-                    else "hotel")
+            stay = ("family friendly hotel with pool" if r.has_kids else "romantic boutique hotel resort" if romantic
+                    else "resort hotel" if r.occasion else "hotel")
             slots.append(dict(id=f"d{day}-hotel", day=day, kind="lodging", label="Hotel" if nights == 1 else f"Hotel, night {day}",
                               target=max(E - 30, 1260), duration=30, query=f"{stay} {r.atmosphere or ''} near {day_cities(r)[day]}",
                               place=None, alternatives=[], reason="", locked=False))
@@ -1124,6 +1148,11 @@ def _planner_core(state: PlannerState) -> dict:
             assumed.append(f"Plans cover up to {MAX_DAYS} days, so this one covers {start:%b} {start.day} - {last:%b} {last.day}. "
                            f"Ask for the rest of your dates as a second trip.")
             req.end_date = last.isoformat()
+    if not intake.changed and how != "rules":  # hold whatever the LLM guessed to what the traveler actually said
+        said = parse_request_rules(msg)
+        req.group_type = said.group_type  # never a couple just because two people are going
+        if req.days <= 1:
+            req.need_hotel = said.need_hotel  # a one-day plan gets a hotel only when they ask for one
     if req.has_kids or (req.min_age is not None and req.min_age < 21):
         req.nightlife = False
     if req.free_only:
