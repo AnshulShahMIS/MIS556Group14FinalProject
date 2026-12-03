@@ -69,7 +69,7 @@ conversation, so a revision changes only the stops you asked about and keeps the
 ### How the four milestone methods map to the code
 | # | Method (milestone slide) | Where | What it does in the agent |
 |---|---|---|---|
-| 1 | **Dense vector embeddings** (Sentence-Transformers `all-MiniLM-L6-v2`, CPU) | `embeddings.py`, `catalog.py` | Turns all 21,762 places (name, categories, description, review summary, amenities) **and** 57,424 real review quotes into 384-d vectors; every traveler request is embedded the same way and compared by cosine similarity. TF-IDF is kept as a baseline. |
+| 1 | **Dense vector embeddings** (Sentence-Transformers `all-MiniLM-L6-v2`, CPU; the live app runs the same model with ONNX Runtime to stay within Streamlit Cloud's memory limit) | `embeddings.py`, `catalog.py` | Turns all 21,762 places (name, categories, description, review summary, amenities) **and** 57,424 real review quotes into 384-d vectors; every traveler request is embedded the same way and compared by cosine similarity. TF-IDF is kept as a baseline. |
 | 2 | **Prompt engineering & persona design** (GPT-4o, structured prompts) | `prompts.py`, `state.py`, `llm.py` | One persona per agent (Planner, specialists, Concierge, Q&A) with strict rules; GPT-4o fills Pydantic schemas (`Intake`, `TripRequest`, `Revision`, `Choice`). Each pick's reason must cite the retrieved data, including the retrieved review. Needs an OpenAI key; otherwise rule-based fallbacks run. |
 | 3 | **Retrieval-augmented generation** (top-k similarity retrieval) | `reviews_index.py`, `catalog.py`, `agents/concierge.py` | Top-k search over places **and over real review text**: the best-matching review re-ranks candidates and is attached to every pick ("A reviewer said ..."). The Concierge and Q&A agents write only from retrieved records plus the top-k retrieved reviews, and are told not to invent prices, hours or menus. |
 | 4 | **Agentic workflows & state orchestration** (LangGraph · tools and state) | `graph.py`, `agents/*`, `agents/tools.py` | LangGraph state machine: Planner → Weather → Events Scout → Attraction → Dining → Lodging → Live Info → Route → Car Rental → Budget → Critic (repair loop) → Concierge, plus 40+ chat tools. Agents choose filters (area, kids, access, price, hours) and re-rank across several steps; state and memory persist per thread. |
@@ -80,9 +80,9 @@ Ranking: `score = cosine + 0.5·best_review_match + 0.15·trust + 0.05·populari
 ## Run it (Windows PowerShell)
 
 ```powershell
-py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-py -m pip install -r requirements.txt
+py -m pip install -r requirements.txt               # the app: MiniLM runs on ONNX Runtime (no PyTorch)
 copy .env.example .env      # optional: paste OPENAI_API_KEY to use GPT-4o
+py -m pip install -r requirements-build.txt         # only to rebuild the data (PyTorch + sentence-transformers)
 $env:PYTHONPATH="src"; py -m azmulti.build        # once: workbook -> catalog + place and review embeddings (~8 min)
 py -m streamlit run app.py                         # web app
 py -m azmulti.graph                                # or chat in the terminal

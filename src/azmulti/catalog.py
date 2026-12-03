@@ -32,6 +32,11 @@ class Catalog:
         self._embedder = embedder
         self.centroids = pd.read_parquet(CITY_CENTROIDS_PATH) if CITY_CENTROIDS_PATH.exists() else \
             self.df.groupby("city").agg(lat=("lat", "median"), lon=("lon", "median")).reset_index()
+        try:  # hand back Arrow's read buffers (~35 MB) - the app runs under Streamlit Cloud's memory limit
+            import pyarrow as pa
+            pa.default_memory_pool().release_unused()
+        except Exception:
+            pass
         self._sched = {}
         if "not_a_destination" not in self.df:
             self.df["not_a_destination"] = (

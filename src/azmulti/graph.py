@@ -13,6 +13,7 @@ follow-ups like "swap dinner for something cheaper" edit the existing plan.
 """
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 
@@ -220,7 +221,24 @@ class Planner:
         if self.shared_code and out.get("slots"):  # collaborative editing: publish the new version
             rec = shared.save(self.shared_code, out, editor=self.display_name)
             self.shared_version = rec["version"]
+        self._compact()
         return out
+
+    def _compact(self) -> None:
+        """Keep only the latest checkpoint. LangGraph's in-memory saver keeps a full copy of the plan after every agent
+        step of every turn (and of every trip this session opened) - about 4 MB a turn, which adds up across visitors
+        and pushed the app over Streamlit Cloud's memory limit. Undo has its own stack, so nothing else needs them."""
+        saver = getattr(self.graph, "checkpointer", None)
+        if saver is None or not hasattr(saver, "delete_thread"):
+            return
+        try:
+            vals = dict(self.graph.get_state(self.cfg).values or {})
+            for tid in list(getattr(saver, "storage", {}).keys()):
+                saver.delete_thread(tid)
+            if vals:
+                self.graph.update_state(self.cfg, vals, as_node="concierge")
+        except Exception as e:  # never lose a turn over housekeeping
+            logging.getLogger(__name__).warning("checkpoint compaction failed: %s", e)
 
     # ---------------- shared itineraries / collaborative editing
     _undo_stack: list = []  # replaced per instance on first change (see ask)
