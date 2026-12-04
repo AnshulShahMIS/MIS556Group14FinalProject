@@ -9,7 +9,7 @@ Tools, in order of preference:
      the team's official ticket page. Always on, no key needed. A team the traveler names ("the Suns game next
      Thursday") goes straight into the plan at tip-off, with dinner moved before it.
   4. Recurring Arizona events by month (curated list) when nothing live is available, plus each city's official
-     events calendar (Visit Phoenix, Visit Tucson, ...).
+     events calendar (Visit Phoenix, Visit Tucson, ...; Visit Arizona for cities without one).
 Plus farmers markets / swap meets open on each day (place data). It then suggests the live event that best fits
 the traveler's interests; "add the <event> to my plan" puts it in at its real start time.
 Runs after the Weather agent (needs the trip dates and cities) and before the specialists.

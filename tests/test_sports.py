@@ -105,3 +105,14 @@ def test_add_a_scheduled_game_to_an_existing_plan():
     out = p.ask("add the Cardinals game to my plan")
     game = next(s for s in stops(out) if (s.get("event") or {}).get("team") == "cardinals")
     assert game["place"]["name"] == "State Farm Stadium"
+
+
+def test_city_calendars_use_own_site_else_visit_arizona():
+    """Cities with their own tourism site (like Visit Tucson) use it; every other Arizona city uses Visit Arizona."""
+    for city, site in [("Tucson", "visittucson.org"), ("Phoenix", "visitphoenix.com"), ("Mesa", "visitmesa.com"),
+                       ("Chandler", "visitchandler.com"), ("Glendale", "experienceglendaleaz.com"),
+                       ("Sedona", "visitsedona.com"), ("Yuma", "visityuma.com")]:
+        assert site in SP.city_calendar(city)[1]
+    for city in ["Show Low", "Nogales", "Globe", "Sun City", "Chinle"]:
+        assert SP.city_calendar(city) == SP.VISIT_ARIZONA
+    assert SP.city_calendar(None) is None

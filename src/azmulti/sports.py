@@ -53,31 +53,51 @@ DIAMONDBACKS_RX = re.compile(r"diamondbacks|d-?backs|chase field", re.I)
 DIAMONDBACKS_NOTE = ("The Arizona Diamondbacks aren't included: the MLB lockout leaves their season uncertain, so check "
                      "[mlb.com/dbacks](https://www.mlb.com/dbacks/schedule) before you plan around a game.")
 
-# Each city's official events calendar (tourism bureau / park service), for events the data can't know about
+# Cities with their own official tourism site (like Visit Tucson), each linking to that site's events calendar.
+# Every link was checked to load (Dec 2026). Any other Arizona city uses the statewide Visit Arizona calendar.
 CITY_EVENTS = {
     "Phoenix": ("Visit Phoenix", "https://www.visitphoenix.com/events/"),
-    "Tucson": ("Visit Tucson", "https://www.visittucson.org/events"),
+    "Tucson": ("Visit Tucson", "https://www.visittucson.org/events/"),
     "Scottsdale": ("Experience Scottsdale", "https://www.experiencescottsdale.com/events/"),
-    "Paradise Valley": ("Experience Scottsdale", "https://www.experiencescottsdale.com/events/"),
     "Tempe": ("Tempe Tourism", "https://www.tempetourism.com/events/"),
     "Mesa": ("Visit Mesa", "https://www.visitmesa.com/events/"),
-    "Sedona": ("Visit Sedona", "https://visitsedona.com/events/"),
-    "Flagstaff": ("Discover Flagstaff", "https://www.flagstaffarizona.org/events/"),
     "Chandler": ("Visit Chandler", "https://www.visitchandler.com/events/"),
-    "Glendale": ("Experience Glendale", "https://experienceglendaleaz.com/visitglendale_com/events/"),
+    "Glendale": ("Experience Glendale", "https://experienceglendaleaz.com/events/"),
+    "Gilbert": ("Discover Gilbert", "https://www.discovergilbert.com/plan/events-calendar/"),
+    "Sedona": ("Visit Sedona", "https://visitsedona.com/events-calendar/"),
+    "Flagstaff": ("Discover Flagstaff", "https://www.flagstaffarizona.org/events/"),
     "Grand Canyon Village": ("Grand Canyon National Park", "https://www.nps.gov/grca/planyourvisit/calendar.htm"),
     "Yuma": ("Visit Yuma", "https://www.visityuma.com/events/"),
     "Lake Havasu City": ("Go Lake Havasu", "https://www.golakehavasu.com/events/"),
+    "Prescott": ("Experience Prescott", "https://experienceprescott.com/events/annual-events/"),
+    "Page": ("Visit Page", "https://events.cityofpage.org/"),
+    "Williams": ("Experience Williams", "https://experiencewilliams.com/events-williams/"),
+    "Kingman": ("Explore Kingman", "https://www.explorekingman.com/events/"),
+    "Payson": ("Payson Rim Country", "https://www.paysonrimcountry.com/events/"),
+    "Camp Verde": ("Visit Camp Verde", "https://visitcampverde.com/events/"),
+    "Wickenburg": ("Visit Wickenburg", "https://www.wickenburgchamber.com/events"),
+    "Winslow": ("Visit Winslow", "https://winslowarizona.org/events/"),
+    "Casa Grande": ("Visit Casa Grande", "https://www.visitcasagrande.com/events"),
+    "Superior": ("Visit Superior", "https://www.superiorarizona.com/events"),
+    "Oro Valley": ("Visit Oro Valley", "https://www.visitorovalley.com/events"),
+    "Marana": ("Discover Marana", "https://www.discovermarana.org/events/"),
+    "Patagonia": ("Visit Patagonia", "https://www.patagoniaaz.com/events/"),
+    "Sierra Vista": ("Visit Sierra Vista", "https://visit.sierravistaaz.gov/"),
+    "Bisbee": ("Discover Bisbee", "https://www.discoverbisbee.com/"),
+    "Tombstone": ("Discover Tombstone", "https://discovertombstone.com/events/month/"),
+    "Benson": ("Visit Benson", "https://www.bensonvisitorcenter.com/events/"),
 }
+# Arizona's official tourism office: the statewide events calendar
+VISIT_ARIZONA = ("Visit Arizona", "https://www.visitarizona.com/events/")
 METRO_PHX = {"Phoenix", "Scottsdale", "Tempe", "Mesa", "Chandler", "Gilbert", "Glendale", "Peoria", "Paradise Valley",
              "Surprise", "Goodyear", "Avondale", "Fountain Hills", "Cave Creek", "Queen Creek"}
 
 
 def city_calendar(city: str | None) -> tuple[str, str] | None:
-    """(site name, url) of the city's official events calendar; metro Phoenix towns without one use Visit Phoenix."""
+    """(site name, url) of a trip city's official events calendar: its own tourism site, else Visit Arizona."""
     if not city:
         return None
-    return CITY_EVENTS.get(city) or (CITY_EVENTS["Phoenix"] if city in METRO_PHX else None)
+    return CITY_EVENTS.get(city, VISIT_ARIZONA)
 
 
 def teams_in(text: str) -> list[str]:
